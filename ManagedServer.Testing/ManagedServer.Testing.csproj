@@ -24,4 +24,64 @@
       <ProjectReference Include="..\ManagedServer\ManagedServer.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <!-- Worlds lit by the vanilla light engine, see Conformance/lighting.sh. -->
+      <None Include="Lighting\vanilla-light.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Fluid boundaries decided by the vanilla shape code, see Conformance/fluid-wall.sh. -->
+      <None Include="Fluids\vanilla-fluid-wall.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Rays clipped by the vanilla block clip, see Conformance/clip.sh. -->
+      <None Include="Fluids\vanilla-clip.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Blocks classified by the vanilla node evaluator, see Conformance/pathtype.sh. -->
+      <None Include="Pathfinding\vanilla-pathtype.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Pathfinding\vanilla-navigation.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Ai\vanilla-swimfly-controls.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- canSurvive and updateShape as the vanilla blocks answer them, see Conformance/placement.sh. -->
+      <None Include="Placement\vanilla-placement.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- FoodData driven through scripted and random sequences, see Conformance/food.sh. -->
+      <None Include="Food\vanilla-food.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Portal shapes, creation and the fire rules, see Conformance/portal.sh. -->
+      <None Include="Portals\vanilla-portals.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Item wear, Unbreaking, Mending and the repair recipe, see Conformance/durability.sh. -->
+      <None Include="Items\vanilla-durability.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Every vanilla entity loot table rolled over a grid of deaths, see Conformance/entityloot.sh. -->
+      <None Include="Animals\vanilla-entity-loot.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- The real spider, cube mob and enderman classes over built scenes, see Conformance/hostiles.sh. -->
+      <None Include="Monsters\vanilla-hostiles.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Mobs the vanilla chunk generation spawner placed over built scenes, see Conformance/spawning.sh. -->
+      <None Include="Spawning\vanilla-spawns.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- The vanilla explosion, primed TNT and block loot under a radius over built scenes, see Conformance/explosion.sh. -->
+      <None Include="Explosions\vanilla-explosion.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Projectiles, the bow and the undead's arithmetic as vanilla ran them, see Conformance/projectiles.sh. -->
+      <None Include="Projectiles\vanilla-projectiles.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- What the vanilla natural spawner and despawn check decide over built scenes, see Conformance/naturalspawning.sh. -->
+      <None Include="Spawning\vanilla-natural-spawns.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Random ticks, ticks and bone meal as the vanilla blocks run them, see Conformance/growth.sh. -->
+      <None Include="Ticking\vanilla-growth.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Grids matched by the vanilla crafting recipes, see Conformance/crafting.sh. -->
+      <None Include="Recipes\vanilla-crafting.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Every entry of the vanilla noise router over a grid of positions, see Conformance/terrain.sh. -->
+      <None Include="Terrain\vanilla-terrain.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-terrain-nether.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-terrain-end.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-terrainstage.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-terrainstage-nether.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-terrainstage-end.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Every block state turned and flipped by the vanilla blocks, see Conformance/blocktransform.sh. -->
+      <None Include="Terrain\vanilla-blocktransform.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Whole scenes as the real server generated them, see Conformance/worldparity.sh. -->
+      <None Include="Terrain\vanilla-world.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-world-nether.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-world-end.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- The order the vanilla feature sorter puts every placed feature in, see Conformance/featureorder.sh. -->
+      <None Include="Terrain\vanilla-feature-order.bin.gz" CopyToOutputDirectory="PreserveNewest" />
+      <!-- Every structure start the real server laid out, see Conformance/structurelayout.sh. -->
+      <None Include="Terrain\vanilla-structures.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-structures-nether.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="Terrain\vanilla-structures-end.txt.gz" CopyToOutputDirectory="PreserveNewest" />
+
+      <!-- The climate table dumped out of OverworldBiomeBuilder, which is what pins the
+           transcription of it. Conformance/biome-parameters.sh regenerates it on a version bump. -->
+      <None Include="Terrain\vanilla-biome-parameters.json.gz" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>

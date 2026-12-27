@@ -20,6 +20,7 @@ public class RespawnFeature : ScopedFeature {
             
             world.RemovePlayer(e.Player);
             e.Player.Heal();
+            e.Player.FoodData.Reset();
             e.Player.Respawn();
             world.AddPlayer(e.Player);
         });
