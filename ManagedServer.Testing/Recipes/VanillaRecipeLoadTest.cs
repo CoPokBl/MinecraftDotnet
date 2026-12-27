@@ -60,7 +60,6 @@ public class VanillaRecipeLoadTest {
             "recipe type minecraft:crafting_special_firework_star",
             "recipe type minecraft:crafting_special_firework_star_fade",
             "recipe type minecraft:crafting_special_mapextending",
-            "recipe type minecraft:crafting_special_repairitem",
             "recipe type minecraft:crafting_special_shielddecoration",
             "recipe type minecraft:smelting",
             "recipe type minecraft:smithing_transform",
@@ -68,6 +67,16 @@ public class VanillaRecipeLoadTest {
             "recipe type minecraft:smoking",
             "recipe type minecraft:stonecutting"
         }));
+    }
+
+    /// <summary>
+    /// The one special recipe with a port. It is read from the pack rather than added by the feature, so a
+    /// pack that leaves <c>repair_item.json</c> out has no repairing in the grid, as it would upstream.
+    /// </summary>
+    [Test]
+    public void ReadsTheRepairRecipe() {
+        Assert.That(Load().Recipes.OfType<RepairItemRecipe>().Select(recipe => recipe.Id),
+            Is.EqualTo(new[] { (Identifier)"minecraft:repair_item" }));
     }
 
     /// <summary>
@@ -117,11 +126,14 @@ public class VanillaRecipeLoadTest {
         });
     }
 
-    /// <summary>Every ingredient resolved to something, so no recipe is unmatchable.</summary>
+    /// <summary>
+    /// Every ingredient resolved to something, so no recipe is unmatchable. The repair recipe names no
+    /// ingredients and is unplaceable by design, as every <c>CustomRecipe</c> is upstream.
+    /// </summary>
     [Test]
     public void EveryRecipeCanBePlaced() {
         Identifier[] impossible = Load().Recipes
-            .Where(recipe => recipe.PlacementInfo.IsImpossibleToPlace)
+            .Where(recipe => recipe is not RepairItemRecipe && recipe.PlacementInfo.IsImpossibleToPlace)
             .Select(recipe => recipe.Id)
             .ToArray();
 

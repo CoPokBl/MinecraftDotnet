@@ -19,7 +19,8 @@ public class PhysicsFeature(Func<Entity, bool>? entityFilter = null) : ScopedFea
         AddEventHandler<ServerTickEvent>(e => {
             foreach (World world in e.Server.Worlds) {
                 foreach (Entity entity in world.Entities.GetEntities()) {
-                    if (entity is Player || !EntityFilter(entity)) {
+                    // A projectile moves itself, through ProjectilesFeature.
+                    if (entity is Player or Entities.Types.Projectiles.Projectile || !EntityFilter(entity)) {
                         continue;
                     }
 

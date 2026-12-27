@@ -10,7 +10,7 @@ namespace Minecraft.Data.Generated.BlockTypes;
 
 // Generated using the CodeGen project. Do not edit manually.
 // See Block.cs for last updated date.
-public record BirchSaplingBlock(Identifier Identifier, int Stage) : IBlock {
+public record BirchSaplingBlock(Identifier Identifier, int Stage) : IBlock, IStaged {
     private static readonly BlockInfo Data = new("block.minecraft.birch_sapling", 0f, 0.6f, 1f, 1f, 0f, 0f, false, false, BlockOffsetType.None, 0f, 0f, null, "minecraft:birch_sapling", BlockInfo.VanillaOnly, "minecraft:blocks/birch_sapling");
     private static readonly BlockStateInfo I0 = new(0f, 0, 0, PushReaction.Popped, 7, "grass", NoteBlockInstrument.Harp, true, false, false, false, false, false, false, false, false, false, true, false, false, false, true, true, false, true, [], null, BlockShapes.S82, BlockShapes.S1, BlockShapes.S1, BlockShapes.S1, BlockShapes.S1, BlockShapes.S1);
 
@@ -62,6 +62,8 @@ public record BirchSaplingBlock(Identifier Identifier, int Stage) : IBlock {
     public bool PathfindableAir => StateInfo.PathfindableAir;
     public NoteBlockInstrument Instrument => StateInfo.Instrument;
     public Identifier? Fluid => StateInfo.Fluid;
+
+    public IBlock WithStage(int stage) => this with { Stage = stage };
 
 
     public uint StateId {

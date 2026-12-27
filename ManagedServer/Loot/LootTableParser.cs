@@ -1,5 +1,8 @@
 using System.Text.Json;
+using Minecraft.Data.Components;
+using Minecraft.Data.Components.Codecs;
 using Minecraft.Data.Loot;
+using Minecraft.Registry;
 using Minecraft.Schemas;
 using Minecraft.Schemas.Vec;
 
@@ -19,7 +22,7 @@ public sealed class UnportedLootException(string table, string what)
         + "count of one.");
 
 /// <summary>
-/// Reads vanilla's block loot table JSON into <see cref="LootTable"/>.
+/// Reads vanilla's block and entity loot table JSON into <see cref="LootTable"/>.
 /// </summary>
 /// <remarks>
 /// <b>Anything not understood throws, including an unknown field on a type that is handled.</b> The
@@ -35,26 +38,39 @@ public sealed class UnportedLootException(string table, string what)
 /// <c>terms</c> of a composite, the list form of a modifier) may also be a single element; its
 /// <c>#tag</c> form is refused, since no block table uses one.
 /// <p/>
-/// There is deliberately no conformance harness for this and one would be weaker than the check above:
+/// There is deliberately no harness for the parse alone, and one would be weaker than the check above:
 /// the datapack JSON is the source both sides read, so running vanilla's codec over it only proves
-/// vanilla agrees with itself. The question worth asking is whether this parser read all of it.
+/// vanilla agrees with itself. The question worth asking is whether this parser read all of it. What
+/// the entity tables roll, parse included, is pinned by <c>Conformance/entityloot.sh</c>.
 /// </remarks>
 public static class LootTableParser {
     /// <summary>Parses one block loot table.</summary>
     /// <remarks>
-    /// A table that is not a <c>minecraft:block</c> one is rejected rather than parsed, since the other
-    /// types reach context this has no notion of.
+    /// A table that is not a <c>minecraft:block</c> or <c>minecraft:block_interact</c> one is rejected
+    /// rather than parsed, since the other types reach context this has no notion of. The interact set is
+    /// the block set without the explosion radius, so whatever reads under it reads under the block one.
     /// </remarks>
     public static LootTable Parse(JsonElement root, string id, LootReferences? references = null) {
-        return new Reader(id, references ?? LootReferences.None).Table(root);
+        return new Reader(id, references ?? LootReferences.None).Table(root, "minecraft:block");
     }
 
-    private sealed class Reader(string id, LootReferences references) {
-        public LootTable Table(JsonElement root) {
+    /// <summary>Parses one entity loot table, a <c>minecraft:entity</c> one.</summary>
+    /// <remarks>
+    /// <paramref name="registry"/> decodes the values an entity predicate matches components against;
+    /// without one a component match is refused.
+    /// </remarks>
+    public static LootTable ParseEntity(JsonElement root, string id, LootReferences? references = null,
+        MinecraftRegistry? registry = null, string type = "minecraft:entity") {
+        return new Reader(id, references ?? LootReferences.None, registry).Table(root, type);
+    }
+
+    private sealed class Reader(string id, LootReferences references, MinecraftRegistry? registry = null) {
+        public LootTable Table(JsonElement root, string expected) {
             string type = String(root, "type") ?? "minecraft:empty";
 
-            if (type != "minecraft:block") {
-                throw new InvalidOperationException($"{id} is a {type} table, not a block one.");
+            // The interact set is the block set without the explosion radius, so a block reader reads both.
+            if (type != expected && !(expected == "minecraft:block" && type == "minecraft:block_interact")) {
+                throw new InvalidOperationException($"{id} is a {type} table, not a {expected} one.");
             }
 
             // random_sequence is read and dropped on purpose: it names the per level RandomSequence a
@@ -102,6 +118,30 @@ public static class LootTableParser {
                     return new AlternativesLootEntry(List(entry, "children", Entry), OptionalCondition(entry),
                         OptionalModifier(entry));
 
+                case "minecraft:empty":
+                    Consumed(entry, "type", "condition", "modifier", "weight", "quality");
+                    return new EmptyLootEntry(OptionalCondition(entry), Weight(entry), Quality(entry),
+                        OptionalModifier(entry));
+
+                case "minecraft:loot_table":
+                    Consumed(entry, "type", "value", "expand", "condition", "modifier", "weight", "quality");
+                    return new NestedTableLootEntry(TableIds(entry.GetProperty("value")), Expand(entry), Weight(entry),
+                        Quality(entry), OptionalCondition(entry), OptionalModifier(entry));
+
+                case "minecraft:tag": {
+                    Consumed(entry, "type", "items", "expand", "condition", "modifier", "weight", "quality");
+
+                    string items = String(entry, "items")
+                        ?? throw new UnportedLootException(id, "a tag entry whose items are not a #tag");
+
+                    if (!items.StartsWith('#')) {
+                        throw new UnportedLootException(id, "a tag entry whose items are not a #tag");
+                    }
+
+                    return new TagLootEntry(Identifier.Parse(items[1..]), Expand(entry), Weight(entry), Quality(entry),
+                        OptionalCondition(entry), OptionalModifier(entry));
+                }
+
                 default:
                     throw new UnportedLootException(id, $"loot entry type {type}");
             }
@@ -113,6 +153,20 @@ public static class LootTableParser {
 
         private static int Quality(JsonElement entry) {
             return entry.TryGetProperty("quality", out JsonElement value) ? value.GetInt32() : 0;
+        }
+
+        private static bool Expand(JsonElement entry) {
+            return entry.TryGetProperty("expand", out JsonElement value) && value.GetBoolean();
+        }
+
+        /// <summary>
+        /// A <c>loot_table</c> entry's holder set: one id or a list of them. An inline table is refused,
+        /// since no table in the vanilla pack writes one.
+        /// </summary>
+        private Identifier[] TableIds(JsonElement value) {
+            return HolderSet(value, "loot_table", element => element.ValueKind == JsonValueKind.String
+                ? Identifier.Parse(element.GetString()!)
+                : throw new UnportedLootException(id, "an inline nested loot table"));
         }
 
         // -------------------------------------------------------------- conditions
@@ -190,6 +244,24 @@ public static class LootTableParser {
                 case "minecraft:entity_properties":
                     return EntityProperties(condition);
 
+                case "minecraft:killed_by_player":
+                    Consumed(condition, "type");
+                    return KilledByPlayerCondition.Instance;
+
+                case "minecraft:random_chance_with_enchanted_bonus":
+                    Consumed(condition, "type", "unenchanted_chance", "enchanted_chance", "enchantment");
+
+                    return new RandomChanceWithEnchantedBonusCondition(
+                        condition.GetProperty("unenchanted_chance").GetSingle(),
+                        LevelBased(condition.GetProperty("enchanted_chance")),
+                        String(condition, "enchantment")!);
+
+                case "minecraft:damage_source_properties":
+                    Consumed(condition, "type", "predicate");
+
+                    return new DamageSourcePropertiesCondition(
+                        condition.TryGetProperty("predicate", out JsonElement source) ? DamageSourcePredicateOf(source) : null);
+
                 default:
                     throw new UnportedLootException(id, $"loot condition {type}");
             }
@@ -255,26 +327,180 @@ public static class LootTableParser {
         }
 
         /// <summary>
-        /// The uses are <c>this</c> with an empty predicate, which asks only whether something did the
-        /// breaking. A predicate with anything in it would be a real test and is rejected, because
-        /// reading it as empty turns a conditional drop into an unconditional one.
+        /// <c>this</c> with an empty predicate asks only whether the entity is there, which for a block
+        /// table is whether something did the breaking, so that keeps its own condition. Anything else is
+        /// a real <see cref="EntityPredicate"/>.
         /// </summary>
         private ILootCondition EntityProperties(JsonElement condition) {
             Consumed(condition, "type", "entity", "predicate");
 
-            string entity = String(condition, "entity") ?? "this";
+            string entity = String(condition, "entity")
+                ?? throw new InvalidOperationException($"{id}: entity_properties with no entity.");
 
-            if (entity != "this") {
-                throw new UnportedLootException(id, $"entity_properties against {entity}");
+            LootEntityTarget target = entity switch {
+                "this" => LootEntityTarget.This,
+                "attacker" => LootEntityTarget.Attacker,
+                "direct_attacker" => LootEntityTarget.DirectAttacker,
+                "attacking_player" => LootEntityTarget.AttackingPlayer,
+                _ => throw new UnportedLootException(id, $"entity_properties against {entity}")
+            };
+
+            if (!condition.TryGetProperty("predicate", out JsonElement predicate)) {
+                return new EntityPropertiesCondition(target, null);
             }
 
-            if (condition.TryGetProperty("predicate", out JsonElement predicate)
-                && predicate.EnumerateObject().Any()) {
-
-                throw new UnportedLootException(id, "entity_properties with a non-empty predicate");
+            if (target == LootEntityTarget.This && !predicate.EnumerateObject().Any()) {
+                return EntityPresentCondition.Instance;
             }
 
-            return EntityPresentCondition.Instance;
+            return new EntityPropertiesCondition(target, EntityPredicateOf(predicate));
+        }
+
+        /// <summary>
+        /// <c>EntityPredicate.CODEC</c>, a map of sub-predicate type to its fields. The keys read are the
+        /// ones the vanilla entity tables use; any other is refused.
+        /// </summary>
+        private EntityPredicate EntityPredicateOf(JsonElement predicate) {
+            List<IEntitySubPredicate> parts = [];
+
+            foreach (JsonProperty part in predicate.EnumerateObject()) {
+                JsonElement value = part.Value;
+
+                switch (part.Name) {
+                    case "minecraft:entity_type": {
+                        string types = value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+                        parts.Add(types.StartsWith('#')
+                            ? new EntityTypeSubPredicate(null, Identifier.Parse(types[1..]))
+                            : new EntityTypeSubPredicate(HolderSet(value, "entity_type",
+                                element => Identifier.Parse(element.GetString()!)), null));
+                        break;
+                    }
+
+                    case "minecraft:flags":
+                        Consumed(value, "is_on_ground", "is_on_fire", "is_sneaking", "is_sprinting", "is_swimming",
+                            "is_flying", "is_baby", "is_in_water", "is_fall_flying");
+
+                        parts.Add(new EntityFlagsSubPredicate(Bool(value, "is_on_ground"), Bool(value, "is_on_fire"),
+                            Bool(value, "is_sneaking"), Bool(value, "is_sprinting"), Bool(value, "is_swimming"),
+                            Bool(value, "is_flying"), Bool(value, "is_baby"), Bool(value, "is_in_water"),
+                            Bool(value, "is_fall_flying")));
+                        break;
+
+                    case "minecraft:equipment": {
+                        List<(Minecraft.Schemas.Entities.EquipmentSlot, ItemPredicate)> slots = [];
+
+                        foreach (JsonProperty slot in value.EnumerateObject()) {
+                            Minecraft.Schemas.Entities.EquipmentSlot equipment = slot.Name switch {
+                                "head" => Minecraft.Schemas.Entities.EquipmentSlot.Helmet,
+                                "chest" => Minecraft.Schemas.Entities.EquipmentSlot.Chestplate,
+                                "legs" => Minecraft.Schemas.Entities.EquipmentSlot.Leggings,
+                                "feet" => Minecraft.Schemas.Entities.EquipmentSlot.Boots,
+                                "body" => Minecraft.Schemas.Entities.EquipmentSlot.Body,
+                                "mainhand" => Minecraft.Schemas.Entities.EquipmentSlot.MainHand,
+                                "offhand" => Minecraft.Schemas.Entities.EquipmentSlot.OffHand,
+                                _ => throw new UnportedLootException(id, $"equipment slot {slot.Name}")
+                            };
+
+                            slots.Add((equipment, ItemPredicateOf(slot.Value)));
+                        }
+
+                        parts.Add(new EntityEquipmentSubPredicate(slots.ToArray()));
+                        break;
+                    }
+
+                    case "minecraft:vehicle":
+                        parts.Add(new VehicleSubPredicate(EntityPredicateOf(value)));
+                        break;
+
+                    case "minecraft:components": {
+                        List<(IDataComponent, object)> expected = [];
+
+                        foreach (JsonProperty component in value.EnumerateObject()) {
+                            Identifier name = component.Name;
+
+                            if (registry == null || !registry.DataComponents.Contains(name)) {
+                                throw new UnportedLootException(id, $"an entity component match on {name}");
+                            }
+
+                            IDataComponent type = registry.DataComponents[name];
+                            expected.Add((type, type.FromNbt(JsonNbt.FromJson(component.Value, name), registry)));
+                        }
+
+                        parts.Add(new EntityComponentsSubPredicate(expected.ToArray()));
+                        break;
+                    }
+
+                    case "minecraft:type_specific/sheep":
+                        Consumed(value, "sheared");
+                        parts.Add(new SheepSubPredicate(Bool(value, "sheared")));
+                        break;
+
+                    case "minecraft:type_specific/cube_mob": {
+                        Consumed(value, "size");
+                        (int? min, int? max) = value.TryGetProperty("size", out JsonElement size) ? IntBounds(size) : (null, null);
+                        parts.Add(new CubeMobSubPredicate(min, max));
+                        break;
+                    }
+
+                    default:
+                        throw new UnportedLootException(id, $"entity predicate {part.Name}");
+                }
+            }
+
+            return new EntityPredicate(parts.ToArray());
+        }
+
+        /// <summary><c>DamageSourcePredicate.CODEC</c>.</summary>
+        private DamageSourcePredicate DamageSourcePredicateOf(JsonElement predicate) {
+            Consumed(predicate, "tags", "direct_entity", "source_entity", "is_direct");
+
+            List<(Identifier, bool)> tags = [];
+            if (predicate.TryGetProperty("tags", out JsonElement list)) {
+                foreach (JsonElement tag in list.EnumerateArray()) {
+                    Consumed(tag, "id", "expected");
+                    string tagId = String(tag, "id")!;
+
+                    // TagPredicate's codec takes a TagKey, written with the hash or without.
+                    tags.Add((Identifier.Parse(tagId.TrimStart('#')), tag.GetProperty("expected").GetBoolean()));
+                }
+            }
+
+            return new DamageSourcePredicate(tags.ToArray(),
+                predicate.TryGetProperty("direct_entity", out JsonElement direct) ? EntityPredicateOf(direct) : null,
+                predicate.TryGetProperty("source_entity", out JsonElement source) ? EntityPredicateOf(source) : null,
+                Bool(predicate, "is_direct"));
+        }
+
+        /// <summary><c>LevelBasedValue.CODEC</c>: a bare number or a typed value, constant and linear only.</summary>
+        private ILevelBasedValue LevelBased(JsonElement value) {
+            if (value.ValueKind == JsonValueKind.Number) {
+                return new ConstantLevelValue(value.GetSingle());
+            }
+
+            switch (String(value, "type")) {
+                case "minecraft:linear":
+                    Consumed(value, "type", "base", "per_level_above_first");
+                    return new LinearLevelValue(value.GetProperty("base").GetSingle(),
+                        value.GetProperty("per_level_above_first").GetSingle());
+
+                default:
+                    throw new UnportedLootException(id, $"level based value {String(value, "type")}");
+            }
+        }
+
+        /// <summary><c>MinMaxBounds.Ints.CODEC</c>: a bare number is both ends, an object either or both.</summary>
+        private (int? Min, int? Max) IntBounds(JsonElement bounds) {
+            if (bounds.ValueKind == JsonValueKind.Number) {
+                return (bounds.GetInt32(), bounds.GetInt32());
+            }
+
+            Consumed(bounds, "min", "max");
+            return (bounds.TryGetProperty("min", out JsonElement min) ? min.GetInt32() : null,
+                bounds.TryGetProperty("max", out JsonElement max) ? max.GetInt32() : null);
+        }
+
+        private static bool? Bool(JsonElement node, string name) {
+            return node.TryGetProperty(name, out JsonElement value) ? value.GetBoolean() : null;
         }
 
         /// <summary>
@@ -285,6 +511,7 @@ public static class LootTableParser {
             Identifier? item = null;
             Identifier? tag = null;
             List<(Identifier, int)> enchantments = [];
+            List<(Identifier, int)> enchantmentTags = [];
 
             foreach (JsonProperty property in predicate.EnumerateObject()) {
                 switch (property.Name) {
@@ -311,7 +538,14 @@ public static class LootTableParser {
                             }
 
                             foreach (JsonElement term in sub.Value.EnumerateArray()) {
-                                enchantments.Add(Enchantment(term));
+                                Consumed(term, "enchantments", "levels");
+                                (Identifier name, int level) = Enchantment(term);
+
+                                if (String(term, "enchantments")!.StartsWith('#')) {
+                                    enchantmentTags.Add((name, level));
+                                } else {
+                                    enchantments.Add((name, level));
+                                }
                             }
                         }
 
@@ -323,16 +557,12 @@ public static class LootTableParser {
                 }
             }
 
-            return new ItemPredicate(item, tag, enchantments.ToArray());
+            return new ItemPredicate(item, tag, enchantments.ToArray(), enchantmentTags.ToArray());
         }
 
         private (Identifier, int) Enchantment(JsonElement term) {
             string enchantment = String(term, "enchantments")
                 ?? throw new UnportedLootException(id, "enchantment predicate with no enchantment");
-
-            if (enchantment.StartsWith('#')) {
-                throw new UnportedLootException(id, "enchantment predicate against a tag");
-            }
 
             int min;
 
@@ -346,7 +576,7 @@ public static class LootTableParser {
                 throw new UnportedLootException(id, "enchantment predicate with no minimum level");
             }
 
-            return (Identifier.Parse(enchantment), min);
+            return (Identifier.Parse(enchantment.TrimStart('#')), min);
         }
 
         // -------------------------------------------------------------- modifiers
@@ -449,6 +679,23 @@ public static class LootTableParser {
                 case "minecraft:sequence":
                     Consumed(function, "type", "condition", "functions");
                     return new SequenceFunction(condition, Functions(function.GetProperty("functions")));
+
+                case "minecraft:enchanted_count_increase":
+                    Consumed(function, "type", "condition", "enchantment", "count", "limit");
+
+                    return new EnchantedCountIncreaseFunction(condition, String(function, "enchantment")!,
+                        Float(function.GetProperty("count")), IntField(function, "limit"));
+
+                case "minecraft:furnace_smelt":
+                    Consumed(function, "type", "condition", "use_input_count");
+
+                    return new FurnaceSmeltFunction(condition,
+                        !function.TryGetProperty("use_input_count", out JsonElement useInputCount)
+                        || useInputCount.GetBoolean());
+
+                case "minecraft:set_potion":
+                    Consumed(function, "type", "condition", "id");
+                    return new SetPotionFunction(condition, String(function, "id")!);
 
                 default:
                     throw new UnportedLootException(id, $"loot function {type}");

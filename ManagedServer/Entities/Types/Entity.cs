@@ -54,17 +54,17 @@ public class Entity : MappedTaggable, IViewable, IFeatureScope {
     internal byte? LastSentYaw, LastSentPitch, LastSentHeadYaw;
 
 
-    public Aabb BoundingBox { get; init; }
+    public Aabb BoundingBox { get; set; }
 
     /// <summary>
     /// <c>Entity.getBbWidth</c>. A float, because vanilla's is: the pathfinder does
     /// <c>floor(width + 1)</c> and <c>width / 2</c> in float, and the AI compares against float
     /// literals like 0.5 and 1.0.
     /// </summary>
-    public float BbWidth => (float)Type.Width;
+    public virtual float BbWidth => (float)Type.Width;
 
     /// <summary><c>Entity.getBbHeight</c>, a float for the same reason.</summary>
-    public float BbHeight => (float)Type.Height;
+    public virtual float BbHeight => (float)Type.Height;
 
     public Func<Player, bool> ViewableRule {
         get;
@@ -183,6 +183,28 @@ public class Entity : MappedTaggable, IViewable, IFeatureScope {
     /// <summary>Whether the last move was clipped on Y.</summary>
     public bool VerticalCollision { get; set; }
 
+    /// <summary>
+    /// <c>Entity.getLightLevelDependentMagicValue</c>: the light at the eye, curved and lifted by the
+    /// dimension's ambient light, zero in a chunk that is not loaded. What a spider and an enderman read
+    /// to decide it is day.
+    /// </summary>
+    public virtual float LightLevelDependentMagicValue {
+        get {
+            if (World is not { } world) {
+                return 0.0f;
+            }
+
+            int x = Mth.Floor(Position.X);
+            int z = Mth.Floor(Position.Z);
+            if (!world.IsChunkLoaded(new Vec2<int>(x >> 4, z >> 4))) {
+                return 0.0f;
+            }
+
+            return Monsters.Monster.LevelLightLevelDependentMagicValue(world,
+                new Vec3<int>(x, Mth.Floor(Position.Y + (float)Type.EyeHeight), z));
+        }
+    }
+
     /// <summary>Whether the last move was clipped on Y while moving downwards, i.e. the entity landed.</summary>
     public bool VerticalCollisionBelow { get; set; }
 
@@ -235,7 +257,11 @@ public class Entity : MappedTaggable, IViewable, IFeatureScope {
         Type = type;
         FeatureHandler = new FeatureHandler(this);
         
-        BoundingBox = new Aabb(new Vec3<double>(Type.Width * -0.5, 0.0, Type.Width * -0.5), new Vec3<double>(Type.Width, Type.Height, Type.Width));
+        // EntityDimensions.makeBoundingBox halves the width in float, so a 1.4 wide spider stops against a
+        // wall at 0.699999988 from its centre, not 0.7.
+        float width = (float)Type.Width;
+        float height = (float)Type.Height;
+        BoundingBox = new Aabb(new Vec3<double>(width * -0.5, 0.0, width * -0.5), new Vec3<double>(width, height, width));
 
         if (meta == null) {
             // guess the meta type based on the entity type

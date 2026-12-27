@@ -21,12 +21,13 @@ namespace ManagedServer.Features.Impl;
 public class WaterExtinguishesFireFeature : ScopedFeature {
     public override void Register() {
         AddEventHandler<ServerTickEvent>(e => {
-            LiquidsFeature? liquids = e.Server.FeatureHandler.Features.OfType<LiquidsFeature>().FirstOrDefault();
-            if (liquids == null) {
-                return;
-            }
-
+            LiquidsFeature? serverLiquids = e.Server.FeatureHandler.Features.OfType<LiquidsFeature>().FirstOrDefault();
             foreach (World world in e.Server.Worlds) {
+                // Per world fluids are on the world.
+                if ((serverLiquids ?? world.FeatureHandler.Features.OfType<LiquidsFeature>().FirstOrDefault()) is not { } liquids) {
+                    continue;
+                }
+
                 FluidSimulation fluids = liquids.GetSimulation(world);
                 foreach (Entity entity in world.Entities.GetEntities()) {
                     if (EntityFluids.FireTicks(entity) > 0 && EntityFluids.IsIn(fluids, entity, FluidKind.Water)) {

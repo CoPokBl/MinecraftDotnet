@@ -51,7 +51,7 @@ public sealed record SetCountFunction(
 
 /// <summary>
 /// <c>ApplyExplosionDecay</c>: each item of the stack survives with probability <c>1 / radius</c>.
-/// With no explosion radius in the context this is a no-op, which is every use of it today.
+/// With no explosion radius in the context this is a no-op.
 /// </summary>
 public sealed record ExplosionDecayFunction(ILootCondition? Condition) : LootFunction(Condition) {
     protected override ItemStack Run(ItemStack stack, LootContext context) {

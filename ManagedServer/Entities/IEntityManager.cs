@@ -52,6 +52,12 @@ public interface IEntityManager {
     void TeleportEntity(Entity entity, Vec3<double> newPos, Angle yaw, Angle pitch);
     void SyncRotation(Entity entity);
 
+    /// <summary>
+    /// Moves the entity in this manager's index and sets its position, and tells nobody: for an entity
+    /// that sends its own movement packets, as a projectile does on its update interval.
+    /// </summary>
+    void RelocateEntity(Entity entity, Vec3<double> newPos);
+
     void SendSpawnPackets(Entity entity, Player player);
     void SendDespawnPackets(Entity entity, Player player);
 

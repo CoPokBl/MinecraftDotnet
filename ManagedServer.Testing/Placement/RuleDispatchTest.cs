@@ -6,7 +6,7 @@ namespace ManagedServer.Testing.Placement;
 /// <summary>
 /// That every hook a rule writes is a hook that actually gets called.
 /// <para>
-/// <see cref="IBlockPlacementRule"/> defaults all five of its members so a rule transcribes only what
+/// <see cref="IBlockPlacementRule"/> defaults all six of its members so a rule transcribes only what
 /// its vanilla class overrides. That is what makes the rules readable, and it comes with a trap: a
 /// class that implements the interface <b>fixes the interface's mapping at itself</b>, so a subclass
 /// writing <c>public bool CanSurvive(...)</c> without <c>override</c> adds a method with the right
@@ -27,7 +27,8 @@ public class RuleDispatchTest {
         nameof(IBlockPlacementRule.CanBeReplaced),
         nameof(IBlockPlacementRule.CanSurvive),
         nameof(IBlockPlacementRule.UpdateShape),
-        nameof(IBlockPlacementRule.OnPlaced)
+        nameof(IBlockPlacementRule.OnPlaced),
+        nameof(IBlockPlacementRule.OnPlace)
     ];
 
     [Test]

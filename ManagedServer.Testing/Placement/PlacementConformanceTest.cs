@@ -158,11 +158,8 @@ public class PlacementConformanceTest {
         // No rule at all, by design, and every one of them is named in the "deliberately not
         // transcribed" list on VanillaPlacementRules with the same reason.
         ["minecraft:redstone_wire"] = (Why.Divergence, "needs the redstone engine"),
-        ["minecraft:fire"] = (Why.Divergence, "needs the flammability table, which is bootstrap code"),
-        ["minecraft:soul_fire"] = (Why.Divergence, "as fire"),
         ["minecraft:piston_head"] = (Why.Divergence, "needs pistons"),
         ["minecraft:bubble_column"] = (Why.Divergence, "no item places it, and it needs the fluid tick"),
-        ["minecraft:nether_portal"] = (Why.Divergence, "needs PortalShape, and there are no portals"),
 
         // The two rules that want getRawBrightness. Lighting here is computed per chunk for sending
         // rather than queryable per position, so both err permissive and say so where they are.
@@ -177,7 +174,7 @@ public class PlacementConformanceTest {
             "sufficientLight wants a per position light query"),
 
         // The three rules that deliberately recompute inline what vanilla schedules a tick for, and
-        // say so where they do it. There is no block tick scheduler, and for these the scheduled
+        // say so where they do it. None of them has a tick rule, and for these the scheduled
         // recompute is the whole behaviour of the block rather than a delay on it, so the divergence
         // is that the answer arrives a tick early. Only scaffolding's is visible in the fixture, since
         // it is the only one of the three whose state changes rather than only breaking.
@@ -273,7 +270,7 @@ public class PlacementConformanceTest {
 
     /// <summary>Which of <see cref="Known"/> differ in their survival answer.</summary>
     private static readonly string[] SurvivalBaseline = [
-        "minecraft:redstone_wire", "minecraft:fire", "minecraft:soul_fire", "minecraft:piston_head",
+        "minecraft:redstone_wire", "minecraft:piston_head",
         "minecraft:bubble_column", "minecraft:brown_mushroom", "minecraft:red_mushroom",
         "minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots",
         "minecraft:torchflower_crop", "minecraft:pitcher_crop"
@@ -334,8 +331,7 @@ public class PlacementConformanceTest {
 
     /// <summary>Which of <see cref="Known"/> differ in their shape update.</summary>
     private static readonly string[] ShapeBaseline = [
-        "minecraft:redstone_wire", "minecraft:fire", "minecraft:soul_fire", "minecraft:piston_head",
-        "minecraft:nether_portal",
+        "minecraft:redstone_wire", "minecraft:piston_head",
         "minecraft:brown_mushroom", "minecraft:red_mushroom",
         "minecraft:scaffolding",
         "minecraft:cave_vines_plant", "minecraft:kelp_plant",
@@ -344,9 +340,9 @@ public class PlacementConformanceTest {
 
     /// <summary>
     /// A difference, with the one piece of context that most often explains it: whether vanilla also
-    /// scheduled a tick for this state. There is no block tick scheduler here, so a rule whose whole
-    /// vanilla body is a scheduled recompute is deliberately absent, and a difference on such a state
-    /// is the known gap rather than a wrong transcription.
+    /// scheduled a tick for this state. A rule whose whole vanilla body is a scheduled recompute is
+    /// absent unless its block has a tick rule, and a difference on such a state is the known gap
+    /// rather than a wrong transcription.
     /// </summary>
     private static string Describe(MinecraftRegistry registry, Loaded fixture, BlockFace face,
         IBlock neighbour, IBlock got, uint wanted, uint id) {

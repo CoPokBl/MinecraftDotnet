@@ -183,11 +183,10 @@ public sealed class LeverInteractionRule : IBlockInteractionRule {
 /// <c>ButtonBlock</c>. Covers all 14 buttons.
 /// <p/>
 /// <b>A pressed button never un-presses.</b> <c>press()</c> ends with
-/// <c>level.scheduleTick(pos, this, ticksToStayPressed)</c> and there is no block tick scheduler, the
-/// same gap the placement rules already document. Vanilla's own click while pressed answers
-/// <c>CONSUME</c> and does nothing, which is transcribed, so the button ends up permanently down
-/// rather than flickering. Doing it inline on a scheduler here would be inventing behaviour the rest
-/// of the port does not have; when a block tick scheduler exists this becomes one line.
+/// <c>level.scheduleTick(pos, this, ticksToStayPressed)</c>, and the tick that lets it back up is
+/// <c>ButtonBlock.tick</c>, which nothing registers a tick rule for yet. Vanilla's own click while
+/// pressed answers <c>CONSUME</c> and does nothing, which is transcribed, so the button ends up
+/// permanently down rather than flickering.
 /// </summary>
 public sealed class ButtonInteractionRule : IBlockInteractionRule {
     public BlockClass VanillaClass => BlockClass.ButtonBlock;

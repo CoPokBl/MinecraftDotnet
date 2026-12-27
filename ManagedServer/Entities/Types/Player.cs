@@ -347,23 +347,21 @@ public class Player : LivingEntity, IAudience, IPermissionHolder {
         switch (packet) {
             case ServerBoundSetPlayerPositionPacket sp: {
                 if (_waitingTeleport != -1) return;
-                OnGround = sp.Flags.HasFlag(MovePlayerFlags.OnGround);
-                MoveFromClient(sp.Position);
+                MoveFromClient(sp.Flags.HasFlag(MovePlayerFlags.OnGround), sp.Position);
                 break;
             }
 
             case ServerBoundSetPlayerPosAndRotPacket sp: {
                 if (_waitingTeleport != -1) return;
-                OnGround = sp.Flags.HasFlag(MovePlayerFlags.OnGround);
-                MoveFromClient(sp.Position, Angle.FromDegrees(sp.Yaw), Angle.FromDegrees(sp.Pitch));
+                MoveFromClient(sp.Flags.HasFlag(MovePlayerFlags.OnGround), sp.Position,
+                    Angle.FromDegrees(sp.Yaw), Angle.FromDegrees(sp.Pitch));
                 break;
             }
 
             case ServerBoundSetPlayerRotationPacket sr: {
                 if (_waitingTeleport != -1) return;
-                OnGround = sr.Flags.HasFlag(MovePlayerFlags.OnGround);
-
-                MoveFromClient(Position, Angle.FromDegrees(sr.Yaw), Angle.FromDegrees(sr.Pitch));
+                MoveFromClient(sr.Flags.HasFlag(MovePlayerFlags.OnGround), Position,
+                    Angle.FromDegrees(sr.Yaw), Angle.FromDegrees(sr.Pitch));
                 break;
             }
 
@@ -381,8 +379,8 @@ public class Player : LivingEntity, IAudience, IPermissionHolder {
                     break;
                 }
 
-                OnGround = false;
-                MoveFromClient(ct.Position, Angle.FromDegrees(ct.Yaw), Angle.FromDegrees(ct.Pitch));
+                MoveFromClient(false, ct.Position, Angle.FromDegrees(ct.Yaw), Angle.FromDegrees(ct.Pitch),
+                    acknowledgesTeleport: true);
                 break;
             }
 
@@ -396,6 +394,11 @@ public class Player : LivingEntity, IAudience, IPermissionHolder {
                     World = World!
                 };
                 Events.CallEvent(interactEvent);
+
+                if (interactEvent.Result is { Kind: InteractionResultKind.Success, Swing: SwingSource.ServerOnly }) {
+                    Swing(ip.UsedHand, GetItemInHand(ip.UsedHand).Get(DataComponent.InteractAnimation), true);
+                }
+
                 break;
             }
 
@@ -457,7 +460,11 @@ public class Player : LivingEntity, IAudience, IPermissionHolder {
                && float.IsFinite(yaw) && float.IsFinite(pitch);
     }
 
-    private void MoveFromClient(Vec3<double> newPos, Angle? yaw = null, Angle? pitch = null) {
+    private void MoveFromClient(bool onGround, Vec3<double> newPos, Angle? yaw = null, Angle? pitch = null,
+        bool acknowledgesTeleport = false) {
+        bool wasOnGround = OnGround;
+        OnGround = onGround;
+        Vec3<double> start = Position;
         double startY = Position.Y;
         Move(newPos, yaw, pitch);
 
@@ -472,6 +479,17 @@ public class Player : LivingEntity, IAudience, IPermissionHolder {
         // taken part way down a fall from landing with the whole of it.
         if (dy > 0.0) {
             FallDistance = 0.0;
+        }
+
+        if (!acknowledgesTeleport) {
+            Events.CallEvent(new PlayerMoveFromClientEvent {
+                Player = this,
+                From = start,
+                To = Position,
+                WasOnGround = wasOnGround,
+                OnGround = onGround,
+                World = World
+            });
         }
     }
 

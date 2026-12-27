@@ -34,7 +34,7 @@ namespace ManagedServer.Entities.Types;
 /// it inside <c>LivingEntity.aiStep</c> six statements before <c>travel</c> reads the inputs it wrote.
 /// Splitting those across two tick listeners would make correctness depend on which registered first.
 /// </summary>
-public class Mob : LivingEntity {
+public partial class Mob : LivingEntity {
     public Mob(IEntityType type, LivingEntityMeta? meta = null) : base(type, meta) {
         // Entity's constructor guesses a meta from the type and lands on the plain EntityMeta for
         // anything it has no case for, which is every mob. The mob flags byte lives on MobMeta, so
@@ -45,7 +45,7 @@ public class Mob : LivingEntity {
 
         MoveControl = CreateMoveControl();
         LookControl = CreateLookControl();
-        JumpControl = new JumpControl(this);
+        JumpControl = CreateJumpControl();
         BodyRotationControl = CreateBodyRotationControl();
         Sensing = new Sensing(this);
     }
@@ -88,7 +88,7 @@ public class Mob : LivingEntity {
     /// <c>getTarget</c> do: a target that died, left the world or went into creative reads as null
     /// without anything having to clear it, so a goal cannot end up chasing a corpse.
     /// </summary>
-    public LivingEntity? Target {
+    public virtual LivingEntity? Target {
         get => AsValidTarget(field);
         set => field = AsValidTarget(value);
     }
@@ -130,6 +130,12 @@ public class Mob : LivingEntity {
         set => SetMobFlag(MobFlag.IsLeftHanded, value);
     }
 
+    /// <summary>
+    /// <c>Mob.persistenceRequired</c>: never despawns. Vanilla sets it when a mob is named with a name
+    /// tag, given or picks up an item, or comes out of a structure that wants it kept.
+    /// </summary>
+    public bool PersistenceRequired { get; set; }
+
     private MobFlag MobFlags => Meta is MobMeta mob ? mob.MobFlags ?? MobFlag.None : MobFlag.None;
 
     /// <summary>
@@ -163,7 +169,7 @@ public class Mob : LivingEntity {
     /// It is never sent: the client runs its own body rotation control. It matters here only because
     /// the head is clamped against it.
     /// </summary>
-    public Angle BodyYaw { get; set; }
+    public virtual Angle BodyYaw { get; set; }
 
     /// <summary>How far the head may turn from the body, <c>getMaxHeadYRot</c>.</summary>
     public virtual float MaxHeadYRot => 75.0f;
@@ -442,6 +448,10 @@ public class Mob : LivingEntity {
 
     protected virtual MoveControl CreateMoveControl() {
         return new MoveControl(this);
+    }
+
+    protected virtual JumpControl CreateJumpControl() {
+        return new JumpControl(this);
     }
 
     protected virtual LookControl CreateLookControl() {

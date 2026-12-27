@@ -11,10 +11,13 @@ namespace ManagedServer.Features.Basic;
 /// <c>LivingEntity.tickEffects</c> that is bookkeeping rather than gameplay. What an effect actually
 /// does belongs to whatever feature owns it, which is why nothing here looks at which effect it is.
 /// <p/>
+/// Each effect is announced as an <see cref="EntityEffectTickEvent"/> before it is counted down, which
+/// is where a feature that gives an effect a per tick action runs it.
+/// <p/>
 /// Effects are held on the entity whether this is registered or not, the same way a fall distance is.
 /// Without it nothing counts them down and every effect is permanent.
 /// </summary>
-[CallsEvent(typeof(EntityEffectExpireEvent))]
+[CallsEvent(typeof(EntityEffectTickEvent), typeof(EntityEffectExpireEvent))]
 public class EffectsFeature : ScopedFeature {
     public override void Register() {
         AddEventHandler<ServerTickEvent>(e => {
@@ -34,6 +37,14 @@ public class EffectsFeature : ScopedFeature {
     }
 
     private static void Tick(World world, LivingEntity entity) {
+        foreach (PotionEffect effect in entity.Effects.All) {
+            world.Events.CallEvent(new EntityEffectTickEvent {
+                LivingEntity = entity,
+                Effect = effect,
+                World = world
+            });
+        }
+
         foreach (PotionEffect expired in entity.Effects.TickDurations()) {
             world.Events.CallEvent(new EntityEffectExpireEvent {
                 LivingEntity = entity,

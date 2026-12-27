@@ -30,8 +30,11 @@ namespace ManagedServer.Features.Impl;
 /// The player path fires first and the write that follows it fires the second, so the position it
 /// handled is remembered for the rest of that tick and skipped, the same guard
 /// <c>LuckyBlocksFeature</c> gets for free from its own dictionary.
+/// <p/>
+/// An explosion asks through <see cref="ExplosionBlockDropsEvent"/> rather than either of those, since
+/// it replaces blocks with a plain write and merges what they drop before spawning anything.
 /// </summary>
-public class BlockDropsFeature(IBlockLootSource loot, bool dropOnDestroy = true) : ScopedFeature {
+public class BlockDropsFeature(IBlockLootSource loot, bool dropOnDestroy = true, bool dropOnExplosion = true) : ScopedFeature {
     private readonly IBlockLootSource _loot = loot;
 
     /// <summary>
@@ -70,6 +73,27 @@ public class BlockDropsFeature(IBlockLootSource loot, bool dropOnDestroy = true)
                 DropLoot(e.World, e.Position, block, tool, player);
             });
         });
+
+        if (dropOnExplosion) {
+            // BlockBehaviour.onExplosionHit's params: no tool, the explosion's direct source as the
+            // breaker, and the radius only when the explosion decays its drops.
+            AddEventHandler<ExplosionBlockDropsEvent>(e => {
+                if (_loot.TableFor(e.Block) is not { } table) {
+                    return;
+                }
+
+                World world = e.World;
+                LootContext context = new(e.Block, e.Position, world.Random, world.Server.Registry) {
+                    Tool = ItemStack.Air,
+                    HasBreaker = e.Explosion.Source != null,
+                    ExplosionRadius = e.ExplosionRadius,
+                    BlockAt = pos => world.GetBlockOr(pos, Block.Air),
+                    BlockEntityData = world.GetBlockData(e.Position)?.Data as CompoundTag
+                };
+
+                e.Drops.AddRange(table.GetRandomItems(context));
+            });
+        }
 
         if (!dropOnDestroy) {
             return;

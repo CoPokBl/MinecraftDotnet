@@ -1,6 +1,7 @@
 using ManagedServer.Damage;
 using ManagedServer.Interaction;
 using ManagedServer.Placement;
+using ManagedServer.Ticking;
 using Minecraft.Implementations.Server.Events;
 using Minecraft.Placement;
 
@@ -80,5 +81,21 @@ public abstract class ScopedFeature {
     /// </summary>
     protected void AddInteractionRule(IBlockInteractionRule rule) {
         EventCancelers.Add(Scope.Server.BlockInteractionRules.Add(rule, Scope));
+    }
+
+    /// <summary>
+    /// Registers what a block does when it is ticked, scoped and unregistered the way
+    /// <see cref="AddPlacementRule"/> is.
+    /// </summary>
+    protected void AddTickRule(IBlockTickRule rule) {
+        EventCancelers.Add(Scope.Server.BlockTickRules.Add(rule, Scope));
+    }
+
+    /// <summary>
+    /// Registers what bone meal does to a block, scoped and unregistered the way
+    /// <see cref="AddPlacementRule"/> is.
+    /// </summary>
+    protected void AddBonemealRule(IBonemealableRule rule) {
+        EventCancelers.Add(Scope.Server.BonemealRules.Add(rule, Scope));
     }
 }

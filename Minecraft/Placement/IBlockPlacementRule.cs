@@ -72,6 +72,15 @@ public interface IBlockPlacementRule {
     public void OnPlaced(IBlock placed, IBlockPlaceContext context) { }
 
     /// <summary>
+    /// <c>BlockBehaviour.onPlace</c>, not to be confused with <see cref="OnPlaced"/>: run by the level
+    /// on every write that changes the state, whoever made it, after the block is in the chunk and
+    /// before the clients or the neighbours hear of it. Server side only, and skipped for a write
+    /// carrying <see cref="BlockUpdateFlags.SkipOnPlace"/>. If it writes over its own position, the
+    /// write that triggered it stops there and sends nothing.
+    /// </summary>
+    public void OnPlace(IBlock state, IPlacementLevel world, Vec3<int> pos, IBlock oldState) { }
+
+    /// <summary>
     /// <c>BlockBehaviour.canBeReplaced(state, context)</c>'s default body, exposed so a rule that
     /// only widens it can still fall back to it.
     /// </summary>

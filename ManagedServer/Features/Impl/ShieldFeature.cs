@@ -1,6 +1,7 @@
 using ManagedServer.Damage;
 using ManagedServer.Entities.Types;
 using ManagedServer.Events;
+using ManagedServer.Items;
 using Minecraft;
 using Minecraft.Data.Components.Types;
 using Minecraft.Data.Generated;
@@ -146,7 +147,7 @@ public class ShieldFeature : ScopedFeature, IDamageBlocker {
         }
 
         float blocked = ResolveBlockedDamage(registry, data, source, amount, AngleTo(entity, source));
-        HurtBlockingItem(entity, blockingWith, data, blocked);
+        HurtBlockingItem(entity, data, blocked);
 
         if (blocked <= 0) {
             return 0;
@@ -335,39 +336,16 @@ public class ShieldFeature : ScopedFeature, IDamageBlocker {
     /// <c>BlocksAttacks.hurtBlockingItem</c>. An item worn out this way breaks in the hand the way any
     /// other does, which also ends the block.
     /// </summary>
-    private void HurtBlockingItem(LivingEntity entity, ItemStack item, BlocksAttacksComponent.Data data,
-        float blocked) {
-
+    private void HurtBlockingItem(LivingEntity entity, BlocksAttacksComponent.Data data, float blocked) {
         // Vanilla's whole method is behind an instanceof Player, so a mob's shield never wears out.
-        if (entity is not Player player || !DamageItems || item.Has(DataComponent.Unbreakable)) {
+        if (entity is not Player player || !DamageItems) {
             return;
         }
 
         int damage = data.ItemDamage.Apply(blocked);
-        int max = item.GetStructOrNull(DataComponent.MaxDamage) ?? 0;
-        if (damage <= 0 || max <= 0) {
-            return;
+        if (damage > 0 && player.HurtAndBreak(player.GetTag(RaisedTag).Hand, damage)) {
+            StopBlocking(player);
         }
-
-        Raised raised = player.GetTag(RaisedTag);
-        int current = (item.GetStructOrNull(DataComponent.Damage) ?? 0) + damage;
-        if (current < max) {
-            player.SetItemInHand(raised.Hand, item.With(DataComponent.Damage, current));
-            return;
-        }
-
-        StopBlocking(player);
-        player.SetItemInHand(raised.Hand, ItemStack.Air);
-
-        // Nothing else tells the people watching that the hand is empty now, so the shield would stay
-        // in it for them.
-        player.RefreshEquipment();
-        player.SendToSelfAndViewers(new ClientBoundEntityEventPacket {
-            EntityId = player.NetId,
-            Status = raised.Hand == Hand.OffHand
-                ? ClientBoundEntityEventPacket.EntityEventType.LivingEntityOffHandBreak
-                : ClientBoundEntityEventPacket.EntityEventType.LivingEntityMainHandBreak
-        });
     }
 
     /// <summary>

@@ -209,9 +209,8 @@ public sealed class CreakingHeartPlacementRule : IBlockPlacementRule {
     }
 
     /// <summary>
-    /// Vanilla schedules a tick from every neighbour change and does the work there. There is no
-    /// block tick scheduler, so the recompute happens inline, which reaches the same state one tick
-    /// earlier.
+    /// Vanilla schedules a tick from every neighbour change and does the work there. Here the recompute
+    /// happens inline, with no tick rule behind it, which reaches the same state one tick earlier.
     /// </summary>
     public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,
         Vec3<int> neighbourPos, IBlock neighbourState) {
@@ -313,10 +312,9 @@ public sealed class PotentSulfurPlacementRule : IBlockPlacementRule {
 /// distance worked out from their neighbours because breaking the log beside them is not what clears
 /// the flag.
 /// <p/>
-/// No <c>UpdateShape</c>: vanilla's does nothing but schedule the decay tick and hand the state back
-/// unchanged. Without a block tick scheduler the distance stays as placed, which is what a persistent
-/// leaf block does anyway; naturally generated leaves would never decay, and there is no world
-/// generation putting any down.
+/// <c>updateShape</c> hands the state back unchanged and schedules a tick wherever the neighbour
+/// disagrees with it; the tick is what recomputes the distance. The waterlogged half of it, the fluid
+/// tick, is the fluid simulation's.
 /// </summary>
 public sealed class LeavesPlacementRule : IBlockPlacementRule {
     public BlockClass VanillaClass => BlockClass.LeavesBlock;
@@ -329,11 +327,22 @@ public sealed class LeavesPlacementRule : IBlockPlacementRule {
         return UpdateDistance(state, context.World, context.PlacePos);
     }
 
+    public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,
+        Vec3<int> neighbourPos, IBlock neighbourState) {
+        int distanceFromNeighbour = DistanceAt(world, neighbourState) + 1;
+        if (distanceFromNeighbour != 1 || block is not IDistanced { Distance: var distance }
+            || distance != distanceFromNeighbour) {
+            world.ScheduleTick(pos, block, 1);
+        }
+
+        return block;
+    }
+
     /// <summary>
     /// One more than the nearest neighbour's, capped at seven, and stopping the moment it reaches
     /// one. A leaf block touching a log gets distance one because a log reads as distance zero.
     /// </summary>
-    private static IBlock UpdateDistance(IBlock block, IPlacementLevel world, Vec3<int> pos) {
+    public static IBlock UpdateDistance(IBlock block, IPlacementLevel world, Vec3<int> pos) {
         int distance = 7;
         foreach (BlockFace face in Directions.All) {
             distance = Math.Min(distance, DistanceAt(world, world.GetBlock(pos.GetBlockTowards(face))) + 1);
@@ -346,18 +355,21 @@ public sealed class LeavesPlacementRule : IBlockPlacementRule {
     }
 
     /// <summary>
-    /// <c>LeavesBlock.getOptionalDistanceAt</c>: zero for a log, the leaf's own distance for leaves,
-    /// seven for anything else.
+    /// <c>LeavesBlock.getOptionalDistanceAt</c>, defaulted to seven: zero for anything in
+    /// <c>prevents_nearby_leaf_decay</c>, then the leaves' own <c>distance</c>. Scaffolding's distance
+    /// is a different property upstream, <c>STABILITY_DISTANCE</c>, so it reads as seven.
     /// </summary>
     private static int DistanceAt(IPlacementLevel world, IBlock block) {
-        if (BlockClasses.Is(block.Identifier, BlockClass.LeavesBlock)) {
-            return block is IDistanced leaves ? leaves.Distance : 7;
+        if (world.IsInBlockTag(PreventsNearbyLeafDecay, block.Identifier)) {
+            return 0;
         }
 
-        return world.IsInBlockTag(Logs, block.Identifier) ? 0 : 7;
+        return BlockClasses.Is(block.Identifier, BlockClass.LeavesBlock) && block is IDistanced leaves
+            ? leaves.Distance
+            : 7;
     }
 
-    private static readonly Identifier Logs = "minecraft:logs";
+    private static readonly Identifier PreventsNearbyLeafDecay = "minecraft:prevents_nearby_leaf_decay";
 }
 
 /// <summary>
@@ -401,6 +413,19 @@ public sealed class FarmlandPlacementRule : IBlockPlacementRule {
     public bool CanSurvive(IBlock block, IPlacementLevel world, Vec3<int> pos) {
         IBlock above = world.GetBlock(pos.WithY(pos.Y + 1));
         return !above.Solid || world.IsInBlockTag(MaintainsFarmland, above.Identifier);
+    }
+
+    /// <summary>
+    /// A solid block put on top turns farmland back to dirt a tick later rather than in the cascade,
+    /// so this only schedules that tick.
+    /// </summary>
+    public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,
+        Vec3<int> neighbourPos, IBlock neighbourState) {
+        if (toNeighbour == BlockFace.PosY && !CanSurvive(block, world, pos)) {
+            world.ScheduleTick(pos, block, 1);
+        }
+
+        return block;
     }
 }
 

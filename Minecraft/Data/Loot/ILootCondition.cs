@@ -1,5 +1,6 @@
 using Minecraft.Data.Blocks;
 using Minecraft.Data.Enchantments;
+using Minecraft.Data.Generated;
 using Minecraft.Schemas;
 using Minecraft.Schemas.Items;
 using Minecraft.Schemas.Vec;
@@ -9,7 +10,7 @@ using NBT.Tags;
 namespace Minecraft.Data.Loot;
 
 /// <summary>
-/// Vanilla's <c>LootItemCondition</c>. Only the nine the block tables use exist; anything else fails
+/// Vanilla's <c>LootItemCondition</c>. Only the ones the block and entity tables use exist; anything else fails
 /// the parser rather than being dropped, because a condition that silently reads as true turns a
 /// silk touch check into an unconditional drop.
 /// </summary>
@@ -39,7 +40,7 @@ public sealed record SurvivesExplosionCondition : ILootCondition {
 /// </summary>
 public sealed record MatchBlockCondition(BlockPredicate Predicate) : ILootCondition {
     public bool Test(LootContext context) {
-        return Predicate.MatchesState(context.State, context.Registry);
+        return context.State != null && Predicate.MatchesState(context.State, context.Registry);
     }
 }
 
@@ -190,10 +191,13 @@ public sealed record EntityPresentCondition : ILootCondition {
 /// <c>#</c> prefix: an <see cref="Identifier"/> splits on the colon, so <c>#minecraft:shears</c>
 /// parses to a namespace of <c>#minecraft</c> and the hash never comes back off cleanly.
 /// </summary>
+/// <paramref name="EnchantmentTags"/> is an <c>EnchantmentPredicate</c> over a tag, which holds when any
+/// enchantment in the tag is on the stack at the level: the shape of <c>#minecraft:smelts_loot</c>.
 public sealed record ItemPredicate(
     Identifier? Item,
     Identifier? ItemTag,
-    (Identifier Enchantment, int MinLevel)[] Enchantments) {
+    (Identifier Enchantment, int MinLevel)[] Enchantments,
+    (Identifier Tag, int MinLevel)[]? EnchantmentTags = null) {
 
     /// <summary>The silk touch test that 156 of the 203 <c>match_tool</c> uses are.</summary>
     public static ItemPredicate WithEnchantment(IEnchantment enchantment, int minLevel) {
@@ -220,6 +224,22 @@ public sealed record ItemPredicate(
             }
         }
 
+        foreach ((Identifier enchantmentTag, int minLevel) in EnchantmentTags ?? []) {
+            if (!HasEnchantmentIn(tool, enchantmentTag, minLevel, registry)) {
+                return false;
+            }
+        }
+
         return true;
+    }
+
+    private static bool HasEnchantmentIn(ItemStack tool, Identifier tag, int minLevel, Registry.MinecraftRegistry registry) {
+        foreach ((IEnchantment present, int level) in tool.GetOrDefault(DataComponent.Enchantments, [])) {
+            if (level != 0 && level >= minLevel && registry.EnchantmentInTag(tag, present.Identifier)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

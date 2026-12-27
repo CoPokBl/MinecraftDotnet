@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Minecraft.Placement.Helpers;
 using Minecraft.Data.Blocks;
 using Minecraft.Data.Generated;
 using Minecraft.Registry;
@@ -35,6 +36,18 @@ public static class BlockPathData {
                 // A state id from nowhere. Blocked rather than open, since a hole in the data should
                 // stop a mob rather than route it through a wall.
                 : PathType.Blocked, registry);
+    }
+
+    private static readonly ConcurrentDictionary<uint, bool> SolidRenderCache = new();
+
+    /// <summary>
+    /// <c>BlockState.isSolidRender</c>: the state can occlude and its occlusion shape is the whole cube.
+    /// What <c>PathNavigation.isStableDestination</c> stands a mob on, which is not the collision shape:
+    /// glass and leaves do not count, mud does.
+    /// </summary>
+    public static bool IsSolidRender(IBlock block) {
+        return SolidRenderCache.GetOrAdd(block.StateId,
+            static (_, b) => b.Occludes && ShapeSupport.IsShapeFullBlock(b.OcclusionShape), block);
     }
 
     private static readonly Identifier LilyPad = "minecraft:lily_pad";

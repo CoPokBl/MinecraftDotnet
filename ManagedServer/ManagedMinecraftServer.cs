@@ -13,6 +13,8 @@ using ManagedServer.Login;
 using ManagedServer.Permissions;
 using ManagedServer.Permissions.ContainerImpl;
 using ManagedServer.Placement;
+using ManagedServer.Ticking;
+using ManagedServer.Portals;
 using ManagedServer.Scheduling;
 using ManagedServer.Viewables;
 using ManagedServer.Worlds;
@@ -26,6 +28,7 @@ using Minecraft.Implementations.Server.Terrain;
 using Minecraft.Packets;
 using Minecraft.Registry;
 using Minecraft.Schemas;
+using ManagedServer.Explosions;
 
 namespace ManagedServer;
 
@@ -62,6 +65,35 @@ public partial class ManagedMinecraftServer : MinecraftServer, IViewable, IAudie
     /// or the ones you want. See <see cref="Interaction.BlockInteractionRules"/>.
     /// </summary>
     public BlockInteractionRules BlockInteractionRules { get; } = new();
+
+    /// <summary>
+    /// What a block does when a tick it scheduled comes due or a random tick lands on it. Always present
+    /// and <b>empty</b> until something fills it, and while it is empty no world schedules or runs a
+    /// block tick. See <see cref="Ticking.BlockTicking"/>.
+    /// </summary>
+    public BlockClassRules<IBlockTickRule> BlockTickRules { get; } = new();
+
+    /// <summary>
+    /// What bone meal does to a block. Always present and <b>empty</b> until something fills it.
+    /// </summary>
+    public BlockClassRules<IBonemealableRule> BonemealRules { get; } = new();
+
+    /// <summary>
+    /// What a block does when an explosion reaches it, beyond being replaced by air and asked for its
+    /// drops. Always present and <b>empty</b> until something fills it, which leaves every block with the
+    /// base class's behaviour. See <see cref="Explosions.IExplosionHitRule"/>.
+    /// </summary>
+    public BlockClassRules<IExplosionHitRule> ExplosionHitRules { get; } = new();
+
+    /// <summary>The game rules, server wide as vanilla's are. See <see cref="ManagedServer.GameRules"/>.</summary>
+    public GameRules GameRules { get; } = new();
+
+    /// <summary>
+    /// Which blocks are portals, and the per tick pass that sends entities through them. Always present
+    /// and, like <see cref="BlockPlacementRules"/>, <b>empty</b> until a feature registers one, so no
+    /// block takes anyone anywhere. See <see cref="Portals.PortalBlocks"/>.
+    /// </summary>
+    public PortalBlocks PortalBlocks { get; }
 
     public string ServerId { get; set; } = Random.Shared.Next(int.MaxValue).ToString();  // must be <=20 chars
     public Func<Player, IPermissionContainer> PermissionsProvider { get; set; } = _ => new MapPermissionContainer();
@@ -133,6 +165,7 @@ public partial class ManagedMinecraftServer : MinecraftServer, IViewable, IAudie
     public ManagedMinecraftServer(params IServerFeature[] feats) {
         FeatureHandler = new FeatureHandler(this);
         Scheduler = new ServerScheduler(this);
+        PortalBlocks = new PortalBlocks(this);
         ChunkGeneration = new ChunkGenerationQueue(HandleError);
 
         foreach (IServerFeature feat in feats) {

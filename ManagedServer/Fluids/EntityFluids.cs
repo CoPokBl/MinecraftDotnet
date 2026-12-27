@@ -7,6 +7,8 @@ using Minecraft.Schemas.Entities;
 using Minecraft.Schemas.Shapes;
 using Minecraft.Schemas.Vec;
 using Minecraft.Fluids;
+using Minecraft.Placement.Helpers;
+using Minecraft.Schemas;
 
 namespace ManagedServer.Fluids;
 
@@ -59,6 +61,83 @@ public static class EntityFluids {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// <c>Entity.isEyeInFluid</c> as <c>EntityFluidInteraction.update</c> works it out: a cell of the
+    /// fluid box in the column of the entity's block position whose fluid reaches the bottom of the box
+    /// and whose camera height reaches the eyes. A source under a block sturdy on its underside is a
+    /// whole block to the camera though it is eight ninths to everything else.
+    /// </summary>
+    public static bool IsEyeIn(World world, Entity entity, FluidKind kind, double eyeHeight) {
+        MinecraftRegistry registry = world.Server.Registry;
+        Aabb box = (Aabb)entity.BoundingBox.Add(entity.Position);
+        Vec3<double> min = box.Position + 0.001;
+        Vec3<double> max = box.End - 0.001;
+        int eyeX = (int)Math.Floor(entity.Position.X);
+        int eyeZ = (int)Math.Floor(entity.Position.Z);
+        double eyeY = entity.Position.Y + eyeHeight;
+
+        // Only the eye column is walked: no other cell can put the eyes in a fluid.
+        if (eyeX < (int)Math.Floor(min.X) || eyeX > (int)Math.Ceiling(max.X) - 1
+            || eyeZ < (int)Math.Floor(min.Z) || eyeZ > (int)Math.Ceiling(max.Z) - 1) {
+            return false;
+        }
+
+        for (int y = (int)Math.Floor(min.Y); y <= (int)Math.Ceiling(max.Y) - 1; y++) {
+            Vec3<int> pos = new(eyeX, y, eyeZ);
+            FluidState fluid = StateAt(registry, world, pos).Fluid;
+            if (!fluid.IsSame(kind) || y + Height(registry, world, fluid, pos) < min.Y || eyeY < y) {
+                continue;
+            }
+
+            if (eyeY <= y + HeightForCamera(registry, world, fluid, pos)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary><c>FluidState.getHeightForCamera</c>.</summary>
+    private static double HeightForCamera(MinecraftRegistry registry, World world, FluidState fluid, Vec3<int> pos) {
+        if (fluid.Source
+            && ShapeSupport.IsFaceSturdy(StateAt(registry, world, FluidDirections.Above(pos)).Block, BlockFace.NegY)) {
+            return 1.0;
+        }
+
+        return Height(registry, world, fluid, pos);
+    }
+
+    /// <summary>
+    /// <c>Entity.getFluidHeight</c>: how far above the bottom of the box the deepest fluid of the kind it
+    /// overlaps reaches, zero for none. <c>isInFluidDeeperThan</c> compares against this.
+    /// </summary>
+    public static double FluidHeight(World world, Entity entity, FluidKind kind) {
+        MinecraftRegistry registry = world.Server.Registry;
+        Aabb box = (Aabb)entity.BoundingBox.Add(entity.Position);
+        Vec3<double> min = box.Position + 0.001;
+        Vec3<double> max = box.End - 0.001;
+        double deepest = 0.0;
+
+        for (int x = (int)Math.Floor(min.X); x <= (int)Math.Ceiling(max.X) - 1; x++) {
+            for (int y = (int)Math.Floor(min.Y); y <= (int)Math.Ceiling(max.Y) - 1; y++) {
+                for (int z = (int)Math.Floor(min.Z); z <= (int)Math.Ceiling(max.Z) - 1; z++) {
+                    Vec3<int> pos = new(x, y, z);
+                    FluidState fluid = StateAt(registry, world, pos).Fluid;
+                    if (!fluid.IsSame(kind)) {
+                        continue;
+                    }
+
+                    double top = y + Height(registry, world, fluid, pos);
+                    if (top >= min.Y) {
+                        deepest = Math.Max(deepest, top - min.Y);
+                    }
+                }
+            }
+        }
+
+        return deepest;
     }
 
     /// <summary>The same question against a world's simulation, which reads the same blocks.</summary>

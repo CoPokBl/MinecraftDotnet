@@ -183,8 +183,8 @@ public sealed class ScaffoldingPlacementRule : IBlockPlacementRule {
 
     /// <summary>
     /// Vanilla's <c>updateShape</c> schedules a tick and hands the state back, so the distance is
-    /// recomputed a tick later rather than in the cascade. There is no block tick scheduler, so this
-    /// recomputes inline. It reaches the same state, one tick earlier, and it is the difference
+    /// recomputed a tick later rather than in the cascade. Nothing registers a tick rule for scaffolding,
+    /// so this recomputes inline. It reaches the same state, one tick earlier, and it is the difference
     /// between a scaffold tower collapsing when its base goes and standing there for ever.
     /// </summary>
     public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,

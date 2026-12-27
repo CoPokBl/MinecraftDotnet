@@ -10,7 +10,7 @@ namespace Minecraft.Data.Generated.BlockTypes;
 
 // Generated using the CodeGen project. Do not edit manually.
 // See Block.cs for last updated date.
-public record FarmlandBlock(Identifier Identifier, int Moisture) : IBlock {
+public record FarmlandBlock(Identifier Identifier, int Moisture) : IBlock, IMoist {
     private static readonly BlockInfo Data = new("block.minecraft.farmland", 0.6f, 0.6f, 1f, 1f, 0f, 0f, false, false, BlockOffsetType.None, 0f, 0f, null, "minecraft:farmland", BlockInfo.VanillaOnly, "minecraft:blocks/farmland");
     private static readonly BlockStateInfo I0 = new(0.6f, 0, 0, PushReaction.PushPull, 10, "gravel", NoteBlockInstrument.Harp, false, true, false, false, false, false, false, true, false, false, true, true, true, false, true, false, false, false, [], null, BlockShapes.S522, BlockShapes.S522, BlockShapes.S1, BlockShapes.S522, BlockShapes.S522, BlockShapes.S522);
 
@@ -62,6 +62,8 @@ public record FarmlandBlock(Identifier Identifier, int Moisture) : IBlock {
     public bool PathfindableAir => StateInfo.PathfindableAir;
     public NoteBlockInstrument Instrument => StateInfo.Instrument;
     public Identifier? Fluid => StateInfo.Fluid;
+
+    public IBlock WithMoisture(int moisture) => this with { Moisture = moisture };
 
 
     public uint StateId {

@@ -106,13 +106,13 @@ public class MoveControlTest {
     ];
 
     /// <summary>
-    /// From <c>Conformance/movecontrol.sh</c>. Four of these disagree with an accurate
-    /// <c>Math.Atan2</c> conversion, which is the point: the last of them is out by 1.5e-5 degrees and
-    /// the diagonal is out by 4e-6, and those are the numbers the client predicted.
+    /// From <c>Conformance/movecontrol.sh</c>. Several of these disagree with an accurate
+    /// <c>Math.Atan2</c> conversion, which is the point: due south comes out a hair under zero and due
+    /// west a hair under ninety, and those are the numbers the client predicted.
     /// </summary>
     private static readonly float[] YawExpected = [
-        -90.0f, 0.0f, 90.0f, -180.0f, -45.000004f, 45.0f, -135.0f, -225.0f,
-        -69.443954f, 69.443954f, -178.09082f, -122.58242f
+        -90.0f, -7.6293945E-6f, 89.999985f, -180.0f, -45.000004f, 45.0f, -135.0f, -225.0f,
+        -69.443954f, 69.44394f, -178.09082f, -122.58242f
     ];
 
     /// <summary>

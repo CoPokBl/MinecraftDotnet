@@ -54,7 +54,12 @@ public abstract class PathNavigation {
     protected Path? CurrentPath;
 
     /// <summary>How much of the mob's <c>minecraft:movement_speed</c> to travel at.</summary>
-    public double SpeedModifier { get; protected set; } = 1.0;
+    public double SpeedModifier { get; set; } = 1.0;
+
+    /// <summary><c>PathNavigation.setSpeedModifier</c>, for a goal that changes pace mid route.</summary>
+    public void SetSpeedModifier(double speedModifier) {
+        SpeedModifier = speedModifier;
+    }
 
     protected int Tick_;
     protected int LastStuckCheck;
@@ -100,7 +105,8 @@ public abstract class PathNavigation {
 
     public Vec3<int>? TargetPos => _targetPos;
 
-    public bool CanFloat {
+    /// <summary>The water bound and amphibious navigations ignore the setter, as upstream.</summary>
+    public virtual bool CanFloat {
         get => NodeEvaluator.CanFloat;
         set => NodeEvaluator.CanFloat = value;
     }
@@ -215,7 +221,7 @@ public abstract class PathNavigation {
     /// Heads for an entity. Vanilla recomputes towards a moving target every few ticks rather than
     /// following a stale route, which is what a chasing goal relies on.
     /// </summary>
-    public bool MoveTo(Entity target, double speedModifier) {
+    public virtual bool MoveTo(Entity target, double speedModifier) {
         return MoveTo(target, 1, speedModifier);
     }
 
@@ -307,7 +313,7 @@ public abstract class PathNavigation {
     /// whatever is under it: that is what makes <c>dy</c> in the move control the height of the step
     /// rather than the height of the block the node sits in.
     /// </summary>
-    protected double GroundY(Vec3<double> target) {
+    protected virtual double GroundY(Vec3<double> target) {
         Vec3<int> pos = target.ToBlockPos();
         return World.GetBlockOr(new Vec3<int>(pos.X, pos.Y - 1, pos.Z), Block.Air).Air
             ? target.Y
@@ -492,6 +498,15 @@ public abstract class PathNavigation {
     }
 
     /// <summary>
+    /// <c>PathNavigation.isClearForMovementBetween</c>: a collider clip from the start to half the mob's
+    /// height above the stop, through fluids or not.
+    /// </summary>
+    protected static bool IsClearForMovementBetween(Mob mob, Vec3<double> start, Vec3<double> stop, bool blockedByFluids) {
+        Vec3<double> to = new(stop.X, stop.Y + mob.BbHeight * 0.5, stop.Z);
+        return mob.World is { } world && !Sensing.LineOfSight.Blocked(world, start, to, blockedByFluids);
+    }
+
+    /// <summary>
     /// Whether the mob may skip past a node of this kind rather than standing on it. Anything next
     /// to danger is excluded, because the node exists precisely to keep the mob on the safe square,
     /// and so is a door, which has to be walked through rather than cut.
@@ -529,9 +544,9 @@ public abstract class PathNavigation {
         return DistanceSqr(centre, middle) < (double)radius * radius;
     }
 
-    /// <summary>Whether a position is somewhere a mob could be left standing.</summary>
+    /// <summary>Whether a position is somewhere a mob could be left standing: <c>isSolidRender</c> below it.</summary>
     public virtual bool IsStableDestination(Vec3<int> pos) {
-        return World.GetBlockOr(new Vec3<int>(pos.X, pos.Y - 1, pos.Z), Block.Air).Solid;
+        return BlockPathData.IsSolidRender(World.GetBlockOr(new Vec3<int>(pos.X, pos.Y - 1, pos.Z), Block.Air));
     }
 
     #endregion

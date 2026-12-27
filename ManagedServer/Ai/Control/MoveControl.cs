@@ -30,14 +30,14 @@ public class MoveControl(Mob mob) {
     private const float MaxTurn = 90.0f;
 
     /// <summary>
-    /// Vanilla's radians to degrees conversion <b>as it appears in this method</b>. It is written
-    /// upstream as <c>x * 180.0F / (float)Math.PI</c>: a multiply and a divide, both in double, by the
-    /// <b>float</b> pi. That is not <c>x * (180 / Math.PI)</c> and it is not one multiply by a folded
-    /// constant either, so the two operations are kept apart here and <see cref="PiF"/> is the float
-    /// pi widened. Folding them moves the answer in the last few bits, which is enough to disagree
-    /// with the client at the edge of a turn.
+    /// Vanilla's radians to degrees factor as the 26.3 bytecode of every control has it: one multiply
+    /// by <c>180.0F / (float)Math.PI</c> folded to a float and widened, <c>57.2957763671875</c>. The
+    /// decompiled source reads <c>x * 180.0F / (float)Math.PI</c>, which looks like a multiply and a
+    /// divide in double and is not what runs; the two disagree in the last bits, which is enough to
+    /// disagree with the client at the edge of a turn. <c>Conformance/swimflycontrols.sh</c> runs the
+    /// real controls and caught it.
     /// </summary>
-    private const double PiF = 3.1415927410125732;
+    public const double RadToDeg = Mth.RadToDeg;
 
     public enum Operation {
         Wait,
@@ -48,10 +48,10 @@ public class MoveControl(Mob mob) {
 
     protected readonly Mob Mob = mob;
 
-    public double WantedX { get; private set; }
-    public double WantedY { get; private set; }
-    public double WantedZ { get; private set; }
-    public double SpeedModifier { get; private set; }
+    public double WantedX { get; protected set; }
+    public double WantedY { get; protected set; }
+    public double WantedZ { get; protected set; }
+    public double SpeedModifier { get; protected set; }
 
     private float _strafeForwards;
     private float _strafeRight;
@@ -65,7 +65,7 @@ public class MoveControl(Mob mob) {
     /// Multiplied by <c>minecraft:movement_speed</c>, so it is a fraction of the mob's own pace rather
     /// than an absolute speed. Goals pass numbers like 1.0 for a walk and 1.2 for a run.
     /// </param>
-    public void SetWantedPosition(double x, double y, double z, double speedModifier) {
+    public virtual void SetWantedPosition(double x, double y, double z, double speedModifier) {
         WantedX = x;
         WantedY = y;
         WantedZ = z;
@@ -157,7 +157,7 @@ public class MoveControl(Mob mob) {
             return;
         }
 
-        float wantedYaw = (float)(Mth.Atan2(dz, dx) * 180.0f / PiF) - 90.0f;
+        float wantedYaw = (float)(Mth.Atan2(dz, dx) * RadToDeg) - 90.0f;
         Mob.Yaw = Angle.FromDegrees(RotLerp(Mob.Yaw.DegreesF, wantedYaw, MaxTurn));
         Mob.Speed = (float)(SpeedModifier * Mob.GetAttributeValue(Attribute.MovementSpeed));
 
@@ -181,7 +181,7 @@ public class MoveControl(Mob mob) {
         MinecraftRegistry registry = world.Server.Registry;
 
         float stepHeight = (float)Mob.GetAttributeValue(Attribute.StepHeight);
-        if (dy > stepHeight && dx * dx + dz * dz < Math.Max(1.0f, Mob.Type.Width)) {
+        if (dy > stepHeight && dx * dx + dz * dz < Math.Max(1.0f, Mob.BbWidth)) {
             return true;
         }
 
@@ -209,9 +209,7 @@ public class MoveControl(Mob mob) {
     private void TickJumping() {
         Mob.Speed = (float)(SpeedModifier * Mob.GetAttributeValue(Attribute.MovementSpeed));
 
-        // Landing ends the jump. Vanilla also ends it in a liquid, which is not modelled here because
-        // nothing tells a mob it is in one yet; see PathNavigation for the same gap.
-        if (Mob.OnGround) {
+        if (Mob.OnGround || (Mob.IsInLiquid && Mob.IsAffectedByFluids)) {
             CurrentOperation = Operation.Wait;
         }
     }

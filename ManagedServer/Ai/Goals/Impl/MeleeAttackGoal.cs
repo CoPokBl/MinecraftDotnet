@@ -93,9 +93,10 @@ public class MeleeAttackGoal : Goal {
     }
 
     public override void Stop() {
-        // Vanilla only clears the target when it is still something worth clearing; a target that went
-        // creative or spectator is left alone so the target goal sees it go rather than finding null.
-        if (Mob.Target is { } target && target.CanBeSeenAsEnemy) {
+        // EntitySelector.NO_CREATIVE_OR_SPECTATOR failing: only a target that went creative or spectator
+        // is dropped here. Any other is kept for the target goal to judge, so a chase that ends beside
+        // its target does not lose it.
+        if (Mob.TargetUnchecked is Player { GameMode: Minecraft.Schemas.GameMode.Creative or Minecraft.Schemas.GameMode.Spectator }) {
             Mob.Target = null;
         }
 

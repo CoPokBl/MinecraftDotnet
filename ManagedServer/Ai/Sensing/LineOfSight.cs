@@ -4,6 +4,8 @@ using ManagedServer.Worlds;
 using Minecraft.Data.Blocks;
 using Minecraft.Data.Generated;
 using Minecraft.Schemas.Vec;
+using ManagedServer.Fluids;
+using Minecraft.Fluids;
 
 namespace ManagedServer.Ai.Sensing;
 
@@ -46,6 +48,14 @@ public static class LineOfSight {
     /// the block it only touches.
     /// </summary>
     public static bool Blocked(World world, Vec3<double> from, Vec3<double> to) {
+        return Blocked(world, from, to, false);
+    }
+
+    /// <summary>
+    /// The same walk under <c>ClipContext.Fluid.ANY</c> when <paramref name="fluids"/> is set: a fluid's
+    /// own shape, a box as tall as its height, blocks as well as the block's collision.
+    /// </summary>
+    public static bool Blocked(World world, Vec3<double> from, Vec3<double> to, bool fluids) {
         if (from == to) {
             return false;
         }
@@ -62,7 +72,7 @@ public static class LineOfSight {
         Vec3<double> start = new(fromX, fromY, fromZ);
         Vec3<double> end = new(toX, toY, toZ);
 
-        if (BlocksAt(world, new Vec3<int>(x, y, z), start, end)) {
+        if (BlocksAt(world, new Vec3<int>(x, y, z), start, end, fluids)) {
             return true;
         }
 
@@ -97,7 +107,7 @@ public static class LineOfSight {
                 tZ += deltaZ;
             }
 
-            if (BlocksAt(world, new Vec3<int>(x, y, z), start, end)) {
+            if (BlocksAt(world, new Vec3<int>(x, y, z), start, end, fluids)) {
                 return true;
             }
         }
@@ -110,10 +120,14 @@ public static class LineOfSight {
     /// <c>VoxelShape.clip</c> iterates <c>toAabbs</c>, which merges the grid split ones back; splitting
     /// them would only cost time, not change the answer.
     /// </summary>
-    private static bool BlocksAt(World world, Vec3<int> pos, Vec3<double> from, Vec3<double> to) {
+    private static bool BlocksAt(World world, Vec3<int> pos, Vec3<double> from, Vec3<double> to, bool fluids) {
         IBlock block = world.GetBlockOr(pos, Block.Air);
         if (block.StateId == Block.Air.StateId) {
             return false;
+        }
+
+        if (fluids && FluidShapeClips(world, block, pos, from, to)) {
+            return true;
         }
 
         foreach (Box box in BlockPhysicsData.ShapeBoxesOf(block.CollisionShape)) {
@@ -123,6 +137,20 @@ public static class LineOfSight {
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// <c>FluidState.getShape</c>: the full cube under the same fluid, else the fluid's own height.
+    /// </summary>
+    private static bool FluidShapeClips(World world, IBlock block, Vec3<int> pos, Vec3<double> from, Vec3<double> to) {
+        FluidState fluid = FluidBlockData.Get(world.Server.Registry, block.StateId).Fluid;
+        if (fluid.Kind == FluidKind.Empty) {
+            return false;
+        }
+
+        uint aboveState = world.GetBlockStateIdOr(pos.X, pos.Y + 1, pos.Z, Block.Air.StateId);
+        double height = FluidBlockData.Get(world.Server.Registry, aboveState).Fluid.Kind == fluid.Kind ? 1.0 : fluid.OwnHeight;
+        return Clips(new Box(pos.X, pos.Y, pos.Z, pos.X + 1, pos.Y + height, pos.Z + 1), from, to);
     }
 
     /// <summary>

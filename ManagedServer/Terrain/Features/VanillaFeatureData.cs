@@ -173,6 +173,40 @@ public sealed class VanillaFeatureData {
         }
     }
 
+    /// <summary>
+    /// <c>BiomeGenerationSettings.getBoneMealFeatures</c>: the configured features a biome's placed
+    /// features name, in the biome's step order, that are in <paramref name="tag"/>. What grass picks a
+    /// flower from when it is bone mealed.
+    /// </summary>
+    /// <remarks>
+    /// Only a placed feature naming its configured feature by id is looked through, which is how every
+    /// feature the vanilla tag lists is reached; one written inline has no id to be in a tag.
+    /// </remarks>
+    public IReadOnlyList<ConfiguredFeature> BoneMealFeatures(Identifier biome, IReadOnlySet<Identifier> tag) {
+        lock (CacheLock) {
+            List<ConfiguredFeature> features = [];
+            if (!_biomeJson.TryGetValue(biome, out JsonDocument? document)) {
+                return features;
+            }
+
+            foreach (JsonElement step in document.RootElement.GetProperty("features").EnumerateArray()) {
+                foreach (JsonElement entry in step.EnumerateArray()) {
+                    if (!_placedJson.TryGetValue(Identifier.Parse(entry.GetString()!), out JsonDocument? placed)
+                        || placed.RootElement.GetProperty("feature") is not { ValueKind: JsonValueKind.String } named) {
+                        continue;
+                    }
+
+                    Identifier id = Identifier.Parse(named.GetString()!);
+                    if (tag.Contains(id) && ResolveConfigured(id) is { } feature) {
+                        features.Add(feature);
+                    }
+                }
+            }
+
+            return features;
+        }
+    }
+
     /// <summary>One entry of <c>worldgen/block_state_provider</c> by id.</summary>
     public BlockStateProvider Provider(Identifier id) {
         lock (CacheLock) {

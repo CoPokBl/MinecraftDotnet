@@ -38,4 +38,11 @@ public interface IPlacementLevel {
 
     /// <summary><c>Level.destroyBlock</c>: leaves the block's fluid behind.</summary>
     public bool DestroyBlock(Vec3<int> pos, bool dropResources, int updateLimit = BlockUpdateFlags.UpdateLimit);
+
+    /// <summary>
+    /// <c>ScheduledTickAccess.scheduleTick</c> for a block: run its <c>tick</c> after
+    /// <paramref name="delay"/> game ticks. A level that runs no block ticks drops it, which is what a
+    /// client's <c>BlackholeTickAccess</c> does.
+    /// </summary>
+    public void ScheduleTick(Vec3<int> pos, IBlock block, int delay, TickPriority priority = TickPriority.Normal) { }
 }

@@ -518,6 +518,11 @@ public class EntityManager(EventNode<IServerEvent> baseEventNode, int viewDistan
         SendHeadRotation(entity);
     }
 
+    public void RelocateEntity(Entity entity, Vec3<double> newPos) {
+        MoveEntityInStorage(entity, entity.Position, newPos);
+        entity.Position = newPos;
+    }
+
     public void TeleportEntity(Entity entity, Vec3<double> newPos, Angle yaw, Angle pitch) {
         MoveEntityInStorage(entity, entity.Position, newPos);
 

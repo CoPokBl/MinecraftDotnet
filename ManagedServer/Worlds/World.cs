@@ -9,6 +9,7 @@ using ManagedServer.Features.Basic;
 using ManagedServer.Features;
 using ManagedServer.Fluids;
 using ManagedServer.Pathfinding;
+using ManagedServer.Ticking;
 using ManagedServer.Viewables;
 using Minecraft.Lighting;
 using ManagedServer.Worlds.Saving;
@@ -95,6 +96,20 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
     /// roll here has the same distribution as vanilla's and not the same sequence.
     /// </summary>
     public RandomSource Random { get; set; } = LegacyRandomSource.Create();
+
+    /// <summary>
+    /// <c>Level.getDifficulty</c>, which a mob reads for how hard it fights: a skeleton's draw interval and
+    /// arrow damage, a zombie's reinforcements. Telling clients about it is a separate matter.
+    /// </summary>
+    public Minecraft.Data.GameTests.Difficulty Difficulty { get; set; } = Minecraft.Data.GameTests.Difficulty.Normal;
+
+    /// <summary>
+    /// An environment attribute at a position as the world's timelines decide it, with no biome or
+    /// weather layer: what <c>Level.environmentAttributes().getValue</c> reads for <c>monsters_burn</c>.
+    /// </summary>
+    public T EnvironmentValue<T>(Minecraft.Data.EnvironmentAttributes.EnvironmentAttribute<T> attribute, Vec3<double> pos) {
+        return _environment.Value(attribute, pos);
+    }
 
     public int Time {
         get => _time;
@@ -251,6 +266,8 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
         Entities = new EntityManager(Events, viewDistance * 16);
         FeatureHandler = new FeatureHandler(this);
         _neighbours = new NeighbourUpdater(this);
+        BlockTicks = new BlockTicking(this);
+        _environment = new WorldEnvironment(this);
 
         _viewportOffsets = BuildViewportOffsets(viewDistance);
         _chunks = new ChunkStore(_provider, _lighting, Server.Registry, Dimension.Height, _minY,
@@ -305,6 +322,9 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
     #region tick
 
     private void Tick() {
+        SkyDarken = Dimension.HasSkyLight ? _environment.SkyDarken() : 0;
+        BlockTicks.Tick();
+
         Player[] snap = Players.Snapshot;
 
         // Reconcile first, so a move recorded since the last tick decides what this flush carries.
@@ -662,9 +682,21 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
                     localPos.X, pos.Y, localPos.Z, blockEntityType, blockEntityData.ThrowIfNull()
                 );
             }
-        });
+        }, LightChanges(changeEvent.OldState, block));
 
         PathTypes.Invalidate(pos.X, pos.Y, pos.Z);
+
+        // LevelChunk.setBlockState runs onPlace here, before anyone is told, and Level.setBlock goes on
+        // only if the position still holds what was written: fire that became a portal must not be
+        // sent to the clients, or tell its neighbours, after the portal has been.
+        if ((flags & BlockUpdateFlags.SkipOnPlace) == 0 && changeEvent.OldState.StateId != block.StateId
+            && !Server.BlockPlacementRules.IsEmpty
+            && Server.BlockPlacementRules.For(block, this) is { } placed) {
+            placed.OnPlace(block, this, pos, changeEvent.OldState);
+            if (GetBlockOr(pos, Block.Air).StateId != block.StateId) {
+                return;
+            }
+        }
 
         if ((flags & BlockUpdateFlags.Clients) != 0) {
             SendBlockUpdate(pos, this);
@@ -720,6 +752,9 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
 
     void IPlacementLevel.SetBlock(Vec3<int> pos, IBlock block, int flags, int updateLimit) =>
         SetBlock(pos, block, null, null, flags, updateLimit);
+
+    void IPlacementLevel.ScheduleTick(Vec3<int> pos, IBlock block, int delay, TickPriority priority) =>
+        BlockTicks.Schedule(pos, block, delay, priority);
 
     public void SetBlockData(Vec3<int> pos, BlockEntity? data) {
         if (Immutable) throw new InvalidOperationException("World is immutable, cannot set block data.");
@@ -1004,6 +1039,74 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
 
     #endregion
 
+    #region ticks_and_light
+
+    /// <summary>
+    /// The world's scheduled and random block ticks, inert until a block tick rule is registered. See
+    /// <see cref="BlockTicking"/>.
+    /// </summary>
+    public BlockTicking BlockTicks { get; }
+
+    private readonly WorldEnvironment _environment;
+
+    /// <summary>
+    /// <c>Level.getSkyDarken</c>: how far the sky light is taken down at this time of day, from the
+    /// dimension's timelines. Worked out at the start of each tick, as <c>updateSkyBrightness</c> is, so a
+    /// value set between ticks holds until the next one.
+    /// </summary>
+    public int SkyDarken { get; set; }
+
+    /// <summary>
+    /// Whether replacing one state with another can move any light: the lighting provider reads a state's
+    /// light class and emission and nothing else. A crop growing or farmland drying does not.
+    /// </summary>
+    private bool LightChanges(IBlock from, IBlock to) {
+        return _lighting is not CalculatedLightingProvider
+               || BlockLightTable.ClassOf(from.StateId) != BlockLightTable.ClassOf(to.StateId)
+               || BlockLightTable.EmissionOf(from.StateId) != BlockLightTable.EmissionOf(to.StateId);
+    }
+
+    /// <summary>The chunk's live data, or null when it is not loaded. For a reader on the tick thread.</summary>
+    internal ChunkData? LoadedChunk(Vec2<int> pos) => _chunks.TryGet(pos);
+
+    /// <summary>Whether a chunk and the eight around it are loaded, which is when its light has settled.</summary>
+    internal bool NeighbourhoodLoaded(Vec2<int> pos) => _chunks.NeighbourhoodLoaded(pos);
+
+    /// <summary>
+    /// <c>LevelReader.getBrightness</c>: the stored level of one layer, from the world's lighting
+    /// provider. Zero outside the world or in a chunk that is not loaded.
+    /// </summary>
+    /// <remarks>
+    /// Read off the same per chunk light the send path computes and caches. A block change invalidates
+    /// the chunk and its neighbours, so the first read after one lights the three by three again.
+    /// </remarks>
+    public int GetBrightness(LightLayer layer, Vec3<int> pos) {
+        if (pos.Y < _minY || pos.Y >= _maxY) {
+            return layer == LightLayer.Sky && Dimension.HasSkyLight && pos.Y >= _maxY ? 15 : 0;
+        }
+
+        return layer == LightLayer.Sky ? this.GetSkyLight(pos.X, pos.Y, pos.Z) : this.GetBlockLight(pos.X, pos.Y, pos.Z);
+    }
+
+    /// <summary>
+    /// <c>getRawBrightness</c>: the sky's level less <paramref name="darkening"/>, or the block light,
+    /// whichever is brighter.
+    /// </summary>
+    public int GetRawBrightness(Vec3<int> pos, int darkening) {
+        int sky = GetBrightness(LightLayer.Sky, pos) - darkening;
+        int block = GetBrightness(LightLayer.Block, pos);
+        return Math.Max(block, sky);
+    }
+
+    /// <summary><c>getMaxLocalRawBrightness</c>: <see cref="GetRawBrightness"/> darkened by the time of day.</summary>
+    public int GetMaxLocalRawBrightness(Vec3<int> pos) {
+        return pos.X >= -30000000 && pos.Z >= -30000000 && pos.X < 30000000 && pos.Z < 30000000
+            ? GetRawBrightness(pos, SkyDarken)
+            : 15;
+    }
+
+    #endregion
+
     #region saving
 
     /// <summary>
@@ -1018,6 +1121,60 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
     public event Action<Vec2<int>>? ChunkChanged {
         add => _chunks.ChunkChanged += value;
         remove => _chunks.ChunkChanged -= value;
+    }
+
+    /// <summary>
+    /// Raised once per chunk when its terrain has arrived, off the tick, on the thread that loaded it.
+    /// What keeps an index of something in the blocks, vanilla's points of interest, up to date with
+    /// chunks it has never seen written.
+    /// </summary>
+    public event Action<Vec2<int>>? ChunkLoaded {
+        add => _chunks.ChunkLoaded += value;
+        remove => _chunks.ChunkLoaded -= value;
+    }
+
+    /// <summary>
+    /// Raised once per chunk, right after <see cref="ChunkLoaded"/>, when nothing had it stored and the
+    /// terrain provider made it: the one time in a world's life the chunk is new.
+    /// </summary>
+    public event Action<Vec2<int>>? ChunkGenerated {
+        add => _chunks.ChunkGenerated += value;
+        remove => _chunks.ChunkGenerated -= value;
+    }
+
+    internal ChunkStore Chunks => _chunks;
+
+    /// <summary>
+    /// Every position in a loaded chunk holding one of <paramref name="states"/>, read from a snapshot
+    /// so it is safe off the tick. Empty for a chunk that is not loaded. A section whose palette is a
+    /// single other state is skipped without being read.
+    /// </summary>
+    public List<Vec3<int>> FindStatesInChunk(Vec2<int> chunkPos, IReadOnlySet<uint> states) {
+        List<Vec3<int>> found = [];
+        ChunkData? data = _chunks.SnapshotFor(chunkPos, out _);
+        if (data == null) {
+            return found;
+        }
+
+        Span<uint> ids = stackalloc uint[ChunkSection.Size * ChunkSection.Size * ChunkSection.Size];
+        for (int s = 0; s < data.Sections.Length; s++) {
+            ChunkSection section = data.Sections[s];
+            if (section.UniformState is { } uniform && !states.Contains(uniform)) {
+                continue;
+            }
+
+            section.FillFlatStateIds(ids);
+            for (int i = 0; i < ids.Length; i++) {
+                if (!states.Contains(ids[i])) {
+                    continue;
+                }
+
+                int x = i & 15, z = (i >> 4) & 15, y = i >> 8;
+                found.Add(new Vec3<int>(chunkPos.X * 16 + x, _minY + s * ChunkSection.Size + y, chunkPos.Y * 16 + z));
+            }
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -1116,6 +1273,14 @@ public class World : MappedTaggable, IAudience, IFeatureScope, IPlacementLevel {
                 }
             }
         });
+
+        if (marksSaved) {
+            try {
+                Events.CallEvent(new WorldSaveEvent { World = this, Options = options, Failures = failures });
+            } catch (Exception e) {
+                failures.Add(new ChunkSaveFailure(null, e));
+            }
+        }
 
         if (options.Flush) {
             try {

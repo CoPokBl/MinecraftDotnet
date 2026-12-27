@@ -44,6 +44,7 @@ import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RepairItemRecipe;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.item.crafting.TransmuteRecipe;
@@ -57,9 +58,10 @@ import net.minecraft.world.item.crafting.TransmuteRecipe;
  * {@code Identifier.compareTo} sorts on the path before the namespace). Not the parse, on
  * {@code LootTableParser}'s reasoning: the JSON is the source both sides read.
  * <p>
- * <b>Scope: the three recipe types the port implements.</b> Both sides filter to shaped, shapeless
- * and transmute. The special types are a gap already recorded in
- * {@code DatapackCraftingRecipes.Declined}; including them would need a {@code Level}.
+ * <b>Scope: the four recipe types the port implements.</b> Both sides filter to shaped, shapeless,
+ * transmute and the repair recipe. The other special types are a gap already recorded in
+ * {@code DatapackCraftingRecipes.Declined}. The repair recipe has no ingredients to build a grid from,
+ * so it is here for its place in the order; what it makes is DurabilityHarness's.
  * <p>
  * A result carrying data components is in scope, so the suspicious stews are among the recipes a
  * grid can match here. That is the whole of what their component changes: two stews are one recipe
@@ -119,7 +121,7 @@ public final class CraftingHarness {
     private record Loaded(Identifier id, Recipe<CraftingInput> recipe) {}
 
     /**
-     * {@code RecipeManager.prepare}, cut down to the three types. The {@code TreeMap} is not an
+     * {@code RecipeManager.prepare}, cut down to the four types. The {@code TreeMap} is not an
      * incidental container: its order is the tie-break the whole fixture rests on.
      */
     @SuppressWarnings("unchecked")
@@ -140,7 +142,7 @@ public final class CraftingHarness {
         List<Loaded> result = new ArrayList<>();
         parsed.forEach((id, recipe) -> {
             if (recipe instanceof ShapedRecipe || recipe instanceof ShapelessRecipe
-                    || recipe instanceof TransmuteRecipe) {
+                    || recipe instanceof TransmuteRecipe || recipe instanceof RepairItemRecipe) {
 
                 result.add(new Loaded(id, (Recipe<CraftingInput>) recipe));
             }
@@ -398,7 +400,7 @@ public final class CraftingHarness {
 
     // ---------------------------------------------------------------- answering
 
-    /** {@code RecipeMap.getRecipesFor(...).findFirst()} over the three types, then {@code assemble}. */
+    /** {@code RecipeMap.getRecipesFor(...).findFirst()} over the four types, then {@code assemble}. */
     private static Case answer(List<Loaded> recipes, int width, int height, Identifier[] items) {
         List<ItemStack> stacks = new ArrayList<>(items.length);
         for (Identifier item : items) {

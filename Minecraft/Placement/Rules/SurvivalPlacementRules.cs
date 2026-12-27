@@ -16,10 +16,10 @@ namespace Minecraft.Placement.Rules;
 // a materially different question, which is why they are separate transcriptions and not one
 // "needs something below it" helper.
 //
-// Several of them also override updateShape to do nothing but schedule a tick. There is no
-// block tick scheduler here, so those have no UpdateShape: the shape hook itself returns the
-// state unchanged upstream too, and inventing an immediate break would be a divergence in the other
-// direction. A cactus with its sand mined stays put until something writes over it.
+// Several of them also override updateShape to do nothing but schedule a tick, and the tick is what
+// breaks them. The cactus and sugar cane schedule theirs; for the rest nothing registers a tick rule
+// yet, so they have no UpdateShape: the shape hook itself returns the state unchanged upstream too,
+// and inventing an immediate break would be a divergence in the other direction.
 //
 // The VegetationBlock family is next door in VegetationPlacementRules.cs, because its
 // members differ in mayPlaceOn rather than in canSurvive and that is a different shape
@@ -135,7 +135,8 @@ public sealed class GrindstonePlacementRule : IBlockPlacementRule {
 
 /// <summary>
 /// <c>CactusBlock</c>. Nothing solid and no lava beside it on any of the four horizontals, sand or
-/// another cactus below, and nothing liquid above.
+/// another cactus below, and nothing liquid above. A cactus that stops surviving breaks a tick later,
+/// so its <c>updateShape</c> only schedules that tick.
 /// </summary>
 public sealed class CactusPlacementRule : IBlockPlacementRule {
     private static readonly Identifier SupportsCactus = "minecraft:supports_cactus";
@@ -155,12 +156,21 @@ public sealed class CactusPlacementRule : IBlockPlacementRule {
                       || world.IsInBlockTag(SupportsCactus, below.Identifier);
         return rooted && !world.GetBlock(pos.WithY(pos.Y + 1)).Liquid;
     }
+
+    public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,
+        Vec3<int> neighbourPos, IBlock neighbourState) {
+        if (!CanSurvive(block, world, pos)) {
+            world.ScheduleTick(pos, block, 1);
+        }
+
+        return block;
+    }
 }
 
 /// <summary>
 /// <c>SugarCaneBlock</c>. Another cane below, or a supporting block below with water beside
 /// <b>that</b> block rather than beside the cane, which is why a cane grows one block back from the
-/// water's edge and no further.
+/// water's edge and no further. Like the cactus, it breaks a tick after it stops surviving.
 /// </summary>
 public sealed class SugarCanePlacementRule : IBlockPlacementRule {
     private static readonly Identifier SupportsSugarCane = "minecraft:supports_sugar_cane";
@@ -195,6 +205,15 @@ public sealed class SugarCanePlacementRule : IBlockPlacementRule {
         }
 
         return false;
+    }
+
+    public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,
+        Vec3<int> neighbourPos, IBlock neighbourState) {
+        if (!CanSurvive(block, world, pos)) {
+            world.ScheduleTick(pos, block, 1);
+        }
+
+        return block;
     }
 }
 

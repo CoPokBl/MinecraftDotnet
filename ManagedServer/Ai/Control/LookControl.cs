@@ -13,12 +13,8 @@ namespace ManagedServer.Ai.Control;
 /// keeps the head on target without having to run every tick.
 /// </summary>
 public class LookControl(Mob mob) {
-    /// <summary>
-    /// The float pi widened. Both angle methods below convert the way <see cref="MoveControl"/> does,
-    /// <c>x * 180.0F / (float)Math.PI</c>: two operations in double against the float pi, not one
-    /// multiply by a folded constant.
-    /// </summary>
-    private const double PiF = 3.1415927410125732;
+    /// <summary>The factor <see cref="MoveControl.RadToDeg"/> describes, which this control's bytecode uses too.</summary>
+    private const double RadToDeg = MoveControl.RadToDeg;
 
     /// <summary>
     /// The threshold both angle methods use before they bother computing anything, vanilla's
@@ -28,9 +24,9 @@ public class LookControl(Mob mob) {
 
     protected readonly Mob Mob = mob;
 
-    private float _yMaxRotSpeed;
-    private float _xMaxRotAngle;
-    private int _lookAtCooldown;
+    protected float _yMaxRotSpeed;
+    protected float _xMaxRotAngle;
+    protected int _lookAtCooldown;
 
     public double WantedX { get; private set; }
     public double WantedY { get; private set; }
@@ -68,7 +64,7 @@ public class LookControl(Mob mob) {
 
     public virtual void Tick() {
         if (ResetXRotOnTick) {
-            Mob.Pitch = Angle.FromDegrees(0.0f);
+            Mob.SetXRot(0.0f);
         }
 
         if (_lookAtCooldown > 0) {
@@ -79,7 +75,7 @@ public class LookControl(Mob mob) {
             }
 
             if (WantedPitch() is { } pitch) {
-                Mob.Pitch = Angle.FromDegrees(RotateTowards(Mob.Pitch.DegreesF, pitch, _xMaxRotAngle));
+                Mob.SetXRot(RotateTowards(Mob.Pitch.DegreesF, pitch, _xMaxRotAngle));
             }
         }
         else {
@@ -121,7 +117,7 @@ public class LookControl(Mob mob) {
             return null;
         }
 
-        return (float)(Mth.Atan2(dz, dx) * 180.0f / PiF) - 90.0f;
+        return (float)(Mth.Atan2(dz, dx) * RadToDeg) - 90.0f;
     }
 
     /// <summary><c>getXRotD</c>: measured from the mob's eyes, not its feet.</summary>
@@ -135,7 +131,7 @@ public class LookControl(Mob mob) {
             return null;
         }
 
-        return (float)-(Mth.Atan2(dy, horizontal) * 180.0f / PiF);
+        return (float)-(Mth.Atan2(dy, horizontal) * RadToDeg);
     }
 
     /// <summary>

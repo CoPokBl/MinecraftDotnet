@@ -24,17 +24,16 @@ namespace Minecraft.Placement;
 /// <item><c>Block</c> and <c>BlockBehaviour</c>: the defaults every unlisted block already gets.</item>
 /// <item><c>RedstoneWireBlock</c>: needs the redstone engine. It is the only class that overrides
 /// <c>updateIndirectNeighbourShapes</c>, which is not ported for the same reason.</item>
-/// <item><c>BaseFireBlock</c>, <c>FireBlock</c>, <c>SoulFireBlock</c>, <c>PistonHeadBlock</c>,
-/// <c>BubbleColumnBlock</c>, <c>LiquidBlock</c>: no item places any of them, so no placement path
-/// reaches their rules. Fire also needs the flammability table, which is bootstrap code rather than
-/// data.</item>
+/// <item><c>PistonHeadBlock</c>, <c>BubbleColumnBlock</c>, <c>LiquidBlock</c>: no item places any of
+/// them, so no placement path reaches their rules.</item>
+/// <item><c>BaseFireBlock</c>: abstract, and its hooks are <see cref="BaseFirePlacementRule"/>, which the
+/// fire and soul fire rules here derive from.</item>
 /// <item><c>FallingBlock</c>, <c>BrushableBlock</c>, <c>CoralBlock</c>, <c>SignBlock</c>,
 /// <c>LightBlock</c>: their whole override is <c>scheduleTick</c>, and the state they return is the
-/// one they were given. There is no block tick scheduler, so writing the rule would add nothing and
-/// leaving it out is the same answer.</item>
+/// one they were given. Nothing registers a tick rule for them, so writing the rule would schedule a
+/// tick nobody runs, and leaving it out is the same answer.</item>
 /// <item><c>FlowerPotBlock</c>: overrides <c>updateShape</c> to break when it cannot survive, and
 /// never overrides <c>canSurvive</c>, so the branch can never be taken.</item>
-/// <item><c>NetherPortalBlock</c>: needs <c>PortalShape</c>, and there are no portals.</item>
 /// <item><c>TestBlock</c>: reads the <c>block_state</c> item component, which the place path applies
 /// after writing in any case.</item>
 /// <item><c>CoralPlantBlock</c>, <c>CoralFanBlock</c>,
@@ -168,6 +167,12 @@ public static class VanillaPlacementRules {
         new ChorusFlowerPlacementRule(),
         new BambooSaplingPlacementRule(),
         new BigDripleafStemPlacementRule(),
+
+        // Fire, and the portal it lights. These fire rules never open a portal; NetherPortalFeature
+        // registers its own copies for the worlds it links.
+        new FirePlacementRule(),
+        new SoulFirePlacementRule(),
+        new NetherPortalPlacementRule(),
 
         // The VegetationBlock family, which differs in mayPlaceOn rather than canSurvive.
         new VegetationPlacementRule(),

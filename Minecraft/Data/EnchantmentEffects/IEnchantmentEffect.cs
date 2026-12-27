@@ -13,10 +13,15 @@ public interface IEnchantmentEffect {
     INbtTag SerialiseData();
 
     public static IEnchantmentEffect FromNbt(string id, INbtTag tag, MinecraftRegistry reg) {
+        if (ConditionalValueEnchantmentEffect.Components.Contains(id)) {
+            return ConditionalValueEnchantmentEffect.ParseData(id, tag, reg);
+        }
+
         return id switch {
             "minecraft:attributes" => AttributeEnchantmentEffect.ParseData(tag, reg),
             "minecraft:damage_protection" => DamageProtectionEnchantmentEffect.ParseData(tag, reg),
             "minecraft:trident_spin_attack_strength" => TridentSpinAttackStrengthEnchantmentEffect.ParseData(tag, reg),
+            ProjectileSpawnedEnchantmentEffect.Component => ProjectileSpawnedEnchantmentEffect.ParseData(tag, reg),
 
             // TODO: The rest of them, see Minestom's implementation for reference
             _ => throw new ArgumentOutOfRangeException()

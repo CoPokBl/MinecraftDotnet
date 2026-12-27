@@ -364,6 +364,24 @@ public sealed class VanillaTerrainGenerator : IGenerator {
         };
     }
 
+    /// <summary>
+    /// The level random a <c>WorldGenRegion</c> centred on a chunk hands out, which is what the spawn
+    /// step's rules and every <c>finalizeSpawn</c> draw from.
+    /// </summary>
+    public RandomSource RegionRandom(int chunkX, int chunkZ) {
+        return _randomState.GetOrCreateRandomFactory(Spawning.ChunkGenerationSpawner.RegionRandomName)
+            .At(chunkX << 4, 0, chunkZ << 4);
+    }
+
+    /// <summary>The biome zoom this world's blocks are read through, <c>BiomeManager</c>'s.</summary>
+    public BiomeZoom BiomeZoom => _biomeZoom;
+
+    /// <summary>The datapack this generator reads, which the spawn step reads its biome tables from too.</summary>
+    public IDatapackSource Datapack => _source;
+
+    /// <summary>The registry the generator resolves against.</summary>
+    public MinecraftRegistry Registry => _registry;
+
     /// <summary>Wraps this generator into a provider a world can be given.</summary>
     public GeneratorTerrainProvider AsProvider() {
         return new GeneratorTerrainProvider(this, _registry);

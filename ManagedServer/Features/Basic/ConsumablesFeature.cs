@@ -1,6 +1,7 @@
 using ManagedServer.Entities.Types;
 using ManagedServer.Events;
 using ManagedServer.Events.Attributes;
+using ManagedServer.Food;
 using ManagedServer.Inventories;
 using ManagedServer.Scheduling;
 using Minecraft.Data.Components.Types;
@@ -33,8 +34,8 @@ public class ConsumablesFeature : ScopedFeature {
                     return; // Not a consumable item
                 }
 
-                if (!canAlwaysEat && e.Player.Food >= 20) {
-                    return;  // Not hungry
+                if (!e.Player.CanEat(canAlwaysEat)) {
+                    return;
                 }
             
                 // Okay they started, record it

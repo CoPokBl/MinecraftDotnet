@@ -64,6 +64,22 @@ public class ItemStack(
             _removeComponents.Contains(component) ? _removeComponents : [.._removeComponents, component]);
     }
     
+    /// <summary>
+    /// Vanilla's <c>ItemStack.set</c>: a value equal to the item type's own default is no patch at all
+    /// rather than a patch restating it. The two are the same item to anything reading it, but not to
+    /// <see cref="CanStackWith"/> or to the client's hash of the stack.
+    /// </summary>
+    public ItemStack WithPatched<T>(IDataComponent<T> component, T value) where T : notnull {
+        if (!Type.DefaultComponents.TryGetValue(component, out object? fallback)
+            || !component.ValuesEqual(fallback, value)) {
+            return With(component, value);
+        }
+
+        return new ItemStack(Type, Count,
+            _components.Where(kvp => !kvp.Key.Equals(component)).ToDictionary(),
+            _removeComponents.Where(c => !c.Equals(component)).ToArray());
+    }
+
     public ItemStack WithCount(int count) {
         return new ItemStack(Type, count, _components, _removeComponents);
     }

@@ -13,3 +13,4 @@ riderModule.iml
 ProtocolConformance/build/
 
 logs/
+.air/

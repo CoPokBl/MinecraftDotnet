@@ -38,9 +38,17 @@ public class BlockPlacementRules {
     /// rule belongs to a block, not to one of its states. Thrown away whenever registrations change.
     /// <p/>
     /// Only usable while every rule is server wide, since a scoped one resolves differently per
-    /// world. See <see cref="_scopedRules"/>.
+    /// world. See <see cref="_scopedRules"/>; <see cref="_resolvedPerWorld"/> is the same cache for
+    /// when there are some.
     /// </summary>
     private ConcurrentDictionary<Identifier, IBlockPlacementRule?> _resolved = new();
+
+    /// <summary>
+    /// The resolved rule per world and block, used once any rule is scoped. Every block write asks for
+    /// a rule to run <c>onPlace</c>, so resolving afresh each time is a walk of the registrations per
+    /// write.
+    /// </summary>
+    private ConcurrentDictionary<(World World, Identifier Block), IBlockPlacementRule?> _resolvedPerWorld = new();
 
     /// <summary>
     /// How many registered rules are scoped to something narrower than the server. Zero for a server
@@ -78,6 +86,7 @@ public class BlockPlacementRules {
         _snapshot = _entries.ToArray();
         _scopedRules = _entries.Count(e => e.Scope is not null);
         _resolved = new ConcurrentDictionary<Identifier, IBlockPlacementRule?>();
+        _resolvedPerWorld = new ConcurrentDictionary<(World, Identifier), IBlockPlacementRule?>();
     }
 
     /// <summary>
@@ -94,15 +103,26 @@ public class BlockPlacementRules {
         // different answer for the same block in a different world.
         return _scopedRules == 0
             ? _resolved.GetOrAdd(block.Identifier, id => Resolve(id, null))
-            : Resolve(block.Identifier, world);
+            : _resolvedPerWorld.GetOrAdd((world, block.Identifier), key => Resolve(key.Block, key.World));
     }
 
     private IBlockPlacementRule? Resolve(Identifier block, World? world) {
         Entry[] entries = _snapshot;
         foreach (BlockClass className in BlockClasses.Of(block)) {
-            // Most recent registration first, so a feature's rule shadows the vanilla one.
+            // The narrowest scope first, so a world's own rule is not shadowed by a server wide one
+            // that happened to be registered after it. Within a scope, most recent first, so a
+            // feature's rule shadows the vanilla one.
+            if (world is not null) {
+                for (int i = entries.Length - 1; i >= 0; i--) {
+                    if (entries[i].Rule.VanillaClass == className && entries[i].Scope is not null
+                        && InScope(entries[i].Scope, world)) {
+                        return entries[i].Rule;
+                    }
+                }
+            }
+
             for (int i = entries.Length - 1; i >= 0; i--) {
-                if (entries[i].Rule.VanillaClass == className && InScope(entries[i].Scope, world)) {
+                if (entries[i].Rule.VanillaClass == className && entries[i].Scope is null) {
                     return entries[i].Rule;
                 }
             }

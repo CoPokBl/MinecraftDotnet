@@ -1,6 +1,7 @@
 using ManagedServer.Damage;
 using ManagedServer.Events;
 using ManagedServer.Features.Basic;
+using ManagedServer.Food;
 using ManagedServer.Worlds;
 using Minecraft;
 using Minecraft.Data.Entities;
@@ -16,7 +17,7 @@ using Attribute = Minecraft.Data.Generated.Attribute;
 
 namespace ManagedServer.Entities.Types;
 
-public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null) 
+public partial class LivingEntity(IEntityType type, LivingEntityMeta? meta = null) 
     : Entity(type, meta ?? new LivingEntityMeta()) {
     public float Health {
         get;
@@ -45,21 +46,28 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
     /// </summary>
     public bool IsDead { get; set; }
 
+    /// <summary>
+    /// The hunger behind <see cref="Food"/> and <see cref="Saturation"/>, vanilla's <c>Player.foodData</c>.
+    /// Changing it directly tells the client nothing until <see cref="SendHealthUpdateIfChanged"/>, which
+    /// is how vanilla times it; the two properties send at once.
+    /// </summary>
+    public FoodData FoodData { get; } = new();
+
     public int Food {
-        get;
+        get => FoodData.FoodLevel;
         set {
-            field = value;
+            FoodData.FoodLevel = value;
             SendHealthUpdate();
         }
-    } = 20;
+    }
 
     public float Saturation {
-        get;
+        get => FoodData.SaturationLevel;
         set {
-            field = value;
+            FoodData.SaturationLevel = value;
             SendHealthUpdate();
         }
-    } = 20f;
+    }
 
     private Dictionary<EquipmentSlot, ItemStack> _equipment = [];
     
@@ -108,6 +116,7 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
     protected override void Tick() {
         base.Tick();
         SwingState.Tick();
+        TickLastHurtByPlayer();
     }
 
     /// <summary>
@@ -328,7 +337,7 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
     /// Everything a hit is reduced by lives in <see cref="ManagedMinecraftServer.DamagePipeline"/>
     /// and is put there by features, so a server that registers none of them deals whole hits.
     /// </summary>
-    public bool Damage(DamageSource source, float amount) {
+    public virtual bool Damage(DamageSource source, float amount) {
         World world = World.ThrowIfNull();
 
         // A dead entity takes no more hits, which is what stops the blow that killed it being counted
@@ -394,6 +403,7 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
             _lastHurtTick = world.Server.CurrentTick;
         }
 
+        ActuallyHurt(world, source);
         float final = world.Server.DamagePipeline.Apply(this, source, damageEvent.Amount);
         Health = Math.Max(0, Health - final);
 
@@ -402,6 +412,7 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
         // against. Keeping the position matters: a goal reading this on the same tick sees the hit
         // that landed, not the one that did not.
         ResolveMobResponsibleForDamage(world, source);
+        ResolvePlayerResponsibleForDamage(source);
 
         // What makes a hit look like one: the client's handleDamageEvent is the red flash, the camera
         // tilt and the damage type's hurt sound. Vanilla broadcasts it whatever the damage came out
@@ -428,6 +439,8 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
         // happen, so nothing gets to react to it.
         bool landed = blocking.Blocked <= 0 || amount > 0;
         if (landed) {
+            RecordDamageSource(world, source);
+
             world.Events.CallEvent(new EntityDamagedEvent {
                 LivingEntity = this,
                 Source = source,
@@ -487,15 +500,34 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
     }
     
     protected void SendHealthUpdate() {
+        _lastSentFood = Food;
+        _lastSentSaturationZero = Saturation == 0.0f;
         SendToSelf(new ClientBoundSetHealthPacket {
             Health = Health,
             Food = Food,
             Saturation = Saturation
         });
     }
+
+    private int _lastSentFood = FoodConstants.MaxFood;
+    private bool _lastSentSaturationZero;
+
+    /// <summary>
+    /// The end of <c>ServerPlayer.doTick</c>: a health update when the food level has moved or the
+    /// saturation has reached or left zero since the last one. Any other change to the saturation is
+    /// not worth a packet, as the client only draws the difference between none and some. Health is
+    /// not compared because <see cref="Health"/> sends as it is set.
+    /// </summary>
+    public void SendHealthUpdateIfChanged() {
+        if (_lastSentFood != Food || Saturation == 0.0f != _lastSentSaturationZero) {
+            SendHealthUpdate();
+        }
+    }
     
     public void SetEquipmentItem(EquipmentSlot slot, ItemStack item) {
+        ItemStack previous = GetEquipmentItem(slot);
         _equipment[slot] = item;
+        OnEquipItem(slot, previous, item);
 
         SendToViewers(new ClientBoundSetEquipmentPacket {
             EntityId = NetId,
@@ -505,6 +537,9 @@ public class LivingEntity(IEntityType type, LivingEntityMeta? meta = null)
         });
     }
     
+    /// <summary><c>onEquipItem</c>, after the slot holds the new item. A skeleton changes weapon goals here.</summary>
+    protected virtual void OnEquipItem(EquipmentSlot slot, ItemStack previous, ItemStack current) { }
+
     public ItemStack GetEquipmentItem(EquipmentSlot slot) {
         return _equipment.TryGetValue(slot, out ItemStack? item) ? item : ItemStack.Air;
     }

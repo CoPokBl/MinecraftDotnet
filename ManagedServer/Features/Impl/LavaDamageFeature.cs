@@ -19,7 +19,8 @@ namespace ManagedServer.Features.Impl;
 /// Standing in lava sets an entity alight and hurts it, and burning keeps hurting it after it climbs
 /// out. Vanilla's <c>Entity.lavaHurt</c> plus the fire half of <c>Entity.baseTick</c>.
 /// <p/>
-/// Needs a <see cref="LiquidsFeature"/> registered, which is what knows where the lava is.
+/// Lava needs a <see cref="LiquidsFeature"/> registered, on the server or the world, which is what knows
+/// where the lava is; burning does not.
 /// <p/>
 /// Lava is asked for four damage every tick an entity is inside it, exactly as vanilla does, and the
 /// invulnerable window in <see cref="LivingEntity.Damage(DamageSource, float)"/> throws all but one
@@ -45,13 +46,12 @@ public class LavaDamageFeature(float lavaDamage = 4f, float fireDamage = 1f) : S
 
     public override void Register() {
         AddEventHandler<ServerTickEvent>(e => {
-            LiquidsFeature? liquids = e.Server.FeatureHandler.Features.OfType<LiquidsFeature>().FirstOrDefault();
-            if (liquids == null) {
-                return;
-            }
-
+            LiquidsFeature? serverLiquids = e.Server.FeatureHandler.Features.OfType<LiquidsFeature>().FirstOrDefault();
             foreach (World world in e.Server.Worlds) {
-                FluidSimulation fluids = liquids.GetSimulation(world);
+                // A server whose fluids are per world keeps them on the world. Without any, nothing is in
+                // lava, and fire still burns.
+                LiquidsFeature? liquids = serverLiquids ?? world.FeatureHandler.Features.OfType<LiquidsFeature>().FirstOrDefault();
+                FluidSimulation? fluids = liquids?.GetSimulation(world);
                 foreach (Entity entity in world.Entities.GetEntities()) {
                     TickEntity(fluids, entity);
                 }
@@ -59,13 +59,13 @@ public class LavaDamageFeature(float lavaDamage = 4f, float fireDamage = 1f) : S
         });
     }
 
-    private void TickEntity(FluidSimulation fluids, Entity entity) {
+    private void TickEntity(FluidSimulation? fluids, Entity entity) {
         if (FireImmune(entity)) {
             EntityFluids.ClearFire(entity);
             return;
         }
 
-        bool inLava = EntityFluids.IsIn(fluids, entity, FluidKind.Lava);
+        bool inLava = fluids != null && EntityFluids.IsIn(fluids, entity, FluidKind.Lava);
         if (inLava) {
             EntityFluids.IgniteForTicks(entity, EntityFluids.LavaFireTicks);
         }

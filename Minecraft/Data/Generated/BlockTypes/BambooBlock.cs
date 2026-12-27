@@ -10,7 +10,7 @@ namespace Minecraft.Data.Generated.BlockTypes;
 
 // Generated using the CodeGen project. Do not edit manually.
 // See Block.cs for last updated date.
-public record BambooBlock(Identifier Identifier, int Age, BambooBlock.Leaves LeavesValue, int Stage) : IBlock, IAged {
+public record BambooBlock(Identifier Identifier, int Age, BambooBlock.Leaves LeavesValue, int Stage) : IBlock, IAged, IStaged {
     private static readonly BlockInfo Data = new("block.minecraft.bamboo", 1f, 0.6f, 1f, 1f, 0f, 0f, false, true, BlockOffsetType.Xz, 0.25f, 0f, null, "minecraft:bamboo", BlockInfo.VanillaOnly, "minecraft:blocks/bamboo") { ShapeOffsets = BlockShapeOffsets.Block | BlockShapeOffsets.Collision | BlockShapeOffsets.Visual };
     private static readonly BlockStateInfo I0 = new(1f, 0, 0, PushReaction.Popped, 7, "bamboo", NoteBlockInstrument.Harp, false, false, false, true, false, false, false, true, false, false, true, false, false, false, true, false, false, false, [], null, BlockShapes.S330, BlockShapes.S331, BlockShapes.S1, BlockShapes.S1, BlockShapes.S331, BlockShapes.S331);
     private static readonly BlockStateInfo I1 = I0 with { RandomlyTicking = false };
@@ -70,6 +70,8 @@ public record BambooBlock(Identifier Identifier, int Age, BambooBlock.Leaves Lea
     public Identifier? Fluid => StateInfo.Fluid;
 
     public IBlock WithAge(int age) => this with { Age = age };
+
+    public IBlock WithStage(int stage) => this with { Stage = stage };
 
 
     public uint StateId {

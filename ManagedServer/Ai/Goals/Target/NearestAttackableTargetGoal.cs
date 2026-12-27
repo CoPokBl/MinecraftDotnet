@@ -22,6 +22,9 @@ public class NearestAttackableTargetGoal : TargetGoal {
     private readonly int _randomInterval;
     private readonly TargetingConditions _targetConditions;
 
+    /// <summary><c>targetConditions</c> with the current follow range.</summary>
+    protected TargetingConditions TargetConditions => _targetConditions.WithRange(FollowDistance);
+
     protected LivingEntity? Candidate;
 
     /// <param name="randomInterval">

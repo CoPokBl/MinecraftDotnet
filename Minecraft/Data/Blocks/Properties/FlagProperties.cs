@@ -163,6 +163,23 @@ public interface IDistanced : IBlock {
     public IBlock WithDistance(int distance);
 }
 
+/// <summary>
+/// <c>stage</c>, the saplings and bamboo: a sapling's one step before it grows into a tree, and whether a
+/// bamboo stalk has stopped growing.
+/// </summary>
+public interface IStaged : IBlock {
+    public int Stage { get; }
+
+    public IBlock WithStage(int stage);
+}
+
+/// <summary><c>moisture</c>, farmland alone: seven when water is in reach, counting down when it is not.</summary>
+public interface IMoist : IBlock {
+    public int Moisture { get; }
+
+    public IBlock WithMoisture(int moisture);
+}
+
 //
 // The same idea where the values are an enum rather than a flag. Each of these needed its value set
 // adding to BlockCodeGen's shared enum tables first: a nested enum on one record, which is what they

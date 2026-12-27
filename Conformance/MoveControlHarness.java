@@ -12,9 +12,10 @@ import net.minecraft.world.entity.ai.control.MoveControl;
  *   - rotlerp is a protected instance method, so it is called reflectively on an allocated but
  *     uninitialised MoveControl (it touches no field). It is the 90 degree per tick cap and the single
  *     add/subtract wrap, which is not the same function as Mth.wrapDegrees.
- *   - the wanted yaw is (float)(Mth.atan2(zd, xd) * 180.0F / (float)Math.PI) - 90.0F. Two operations
- *     in double against the float pi, not one multiply by a folded radians constant; folding them
- *     moves the last bits. Driving it here is what proves the shape was kept.
+ *   - the wanted yaw is (float)(Mth.atan2(zd, xd) * 57.2957763671875) - 90.0F. The decompiled source
+ *     reads x * 180.0F / (float)Math.PI, but the bytecode (javap -c) multiplies once by that float
+ *     quotient folded and widened, so this writes the bytecode's form; writing the source's
+ *     form moves the last bits. SwimFlyControlHarness drives the real controls, which is what found it.
  *   - MIN_SPEED_SQR is read off the class rather than recomputed, since it is a float field compared
  *     against a double and squaring 5.0E-4f here would land somewhere else.
  *
@@ -94,12 +95,12 @@ public class MoveControlHarness {
     }
 
     static void wantedYaw() {
-        System.out.println("== wanted yaw, (float)(Mth.atan2(zd, xd) * 180.0F / (float)Math.PI) - 90.0F ==");
+        System.out.println("== wanted yaw, (float)(Mth.atan2(zd, xd) * 57.2957763671875) - 90.0F ==");
         StringBuilder out = new StringBuilder();
         for (double[] c : YAW_CASES) {
             double dx = c[0];
             double dz = c[1];
-            float v = (float)(Mth.atan2(dz, dx) * 180.0F / (float)Math.PI) - 90.0F;
+            float v = (float)(Mth.atan2(dz, dx) * 57.2957763671875) - 90.0F;
             System.out.println("  dx=" + dx + " dz=" + dz + " -> " + v
                 + "   (accurate would be " + ((float)(Math.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F) + ")");
             out.append(v).append("f, ");

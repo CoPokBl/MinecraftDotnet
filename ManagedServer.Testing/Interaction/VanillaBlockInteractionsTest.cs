@@ -93,7 +93,7 @@ public class VanillaBlockInteractionsTest {
     }
 
     /// <summary>
-    /// A button presses and, with no block tick scheduler, stays pressed. The second click answers
+    /// A button presses and, with no tick rule for buttons, stays pressed. The second click answers
     /// <c>CONSUME</c>, which is vanilla, so the click is still swallowed rather than falling through
     /// to the held item.
     /// </summary>

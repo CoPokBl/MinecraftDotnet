@@ -99,8 +99,8 @@ public sealed class GrowingPlantPlacementRule(BlockClass vanillaClass) : IBlockP
 
     /// <summary>
     /// The half that converts. A body whose tip has gone becomes the head; a head that has grown a
-    /// neighbour ahead of it becomes a body. Vanilla schedules the break for a plant that has lost
-    /// its footing, which is the part with no equivalent here, so a severed stalk stays.
+    /// neighbour ahead of it becomes a body. Either half that has lost its footing schedules a tick,
+    /// which is what breaks it.
     /// <p/>
     /// The head has <b>two</b> paths into a body, and only one of them is told about the cell ahead.
     /// The other fires when the block <b>behind</b> changes: a head still standing but with its own
@@ -121,6 +121,10 @@ public sealed class GrowingPlantPlacementRule(BlockClass vanillaClass) : IBlockP
 
         bool isHead = block.Identifier == family.Head;
         IBlock body = world.Registry.Blocks[family.Body];
+
+        if (toNeighbour == family.Growth.Opposite() && !CanSurvive(block, world, pos)) {
+            world.ScheduleTick(pos, block, 1);
+        }
 
         if (isHead && toNeighbour == family.Growth.Opposite() && CanSurvive(block, world, pos)
             && IsPartOf(world.GetBlock(pos.GetBlockTowards(family.Growth)), family)) {
@@ -208,11 +212,14 @@ public sealed class BambooStalkPlacementRule : IBlockPlacementRule {
 
     /// <summary>
     /// The one shape update is the age catching up with the stalk above, so a stalk grown from below
-    /// thickens all the way up. Losing its footing schedules a break upstream, which is the part with
-    /// no equivalent here.
+    /// thickens all the way up. Losing its footing schedules the tick that breaks it.
     /// </summary>
     public IBlock UpdateShape(IBlock block, IPlacementLevel world, Vec3<int> pos, BlockFace toNeighbour,
         Vec3<int> neighbourPos, IBlock neighbourState) {
+        if (!CanSurvive(block, world, pos)) {
+            world.ScheduleTick(pos, block, 1);
+        }
+
         if (toNeighbour != BlockFace.PosY || !IBlock.SimilarTo(neighbourState, block)) {
             return block;
         }

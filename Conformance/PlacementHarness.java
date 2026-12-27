@@ -69,9 +69,9 @@ import org.jspecify.annotations.Nullable;
  * <li>The neighbour palette carries a <b>self</b> entry, index {@code -1}, which means the subject's
  * own state. Fences, walls, panes, chorus plants and chests only connect to their own kind, so a
  * palette of fixed states never exercises the branch that matters for them.</li>
- * <li>Whether the call <b>scheduled a tick</b>. There is no block tick scheduler in the port, and a
- * good few vanilla {@code updateShape} bodies do nothing else, so the honest port of those is no rule
- * at all. That claim is currently a reading of the decompile; this measures it.</li>
+ * <li>Whether the call <b>scheduled a tick</b>. A good few vanilla {@code updateShape} bodies do
+ * nothing else, so the honest port of those is no placement rule, only a tick rule where one is
+ * ported. That claim is a reading of the decompile; this measures it.</li>
  * </ul>
  * The grid is exhaustive and mostly identity, so only the cases that change anything are written.
  * Absence means "vanilla returned the state it was given and scheduled nothing", which the reader
@@ -314,8 +314,8 @@ public final class PlacementHarness {
      * One bit per state: whether any cell of its grid scheduled a tick.
      * <p>
      * Kept apart from the results rather than carried on each cell, because it is a different kind of
-     * fact. There is no tick scheduler in the port, so this is not something the C# side can be held
-     * to; it is the measurement of the gap. Per state rather than per cell for the same reason, and
+     * fact. The replay does not hold the C# side to it, since a tick is scheduled on the level rather
+     * than returned; it is the measurement of the gap. Per state rather than per cell for the same reason, and
      * because the waterlogged blocks schedule a water tick in every cell, which would otherwise put
      * seven eighths of the registry into the results grid carrying nothing the test can assert.
      */

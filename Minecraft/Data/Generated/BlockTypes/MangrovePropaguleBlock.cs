@@ -10,7 +10,7 @@ namespace Minecraft.Data.Generated.BlockTypes;
 
 // Generated using the CodeGen project. Do not edit manually.
 // See Block.cs for last updated date.
-public record MangrovePropaguleBlock(Identifier Identifier, int Age, bool Hanging, int Stage, bool Waterlogged) : IBlock, IAged, IHanging, IWaterlogged {
+public record MangrovePropaguleBlock(Identifier Identifier, int Age, bool Hanging, int Stage, bool Waterlogged) : IBlock, IAged, IHanging, IWaterlogged, IStaged {
     private static readonly BlockInfo Data = new("block.minecraft.mangrove_propagule", 0f, 0.6f, 1f, 1f, 0f, 0f, false, false, BlockOffsetType.Xz, 0.25f, 0f, null, "minecraft:mangrove_propagule", BlockInfo.VanillaOnly, "minecraft:blocks/mangrove_propagule") { ShapeOffsets = BlockShapeOffsets.Block };
     private static readonly BlockStateInfo I0 = new(0f, 0, 1, PushReaction.Popped, 7, "grass", NoteBlockInstrument.Harp, true, false, false, false, false, false, false, false, false, false, true, false, false, false, true, true, true, true, [], "minecraft:water", BlockShapes.S640, BlockShapes.S1, BlockShapes.S1, BlockShapes.S1, BlockShapes.S1, BlockShapes.S1);
     private static readonly BlockStateInfo I1 = I0 with { LightDampening = 0, PathfindableWater = false, Fluid = null };
@@ -80,6 +80,8 @@ public record MangrovePropaguleBlock(Identifier Identifier, int Age, bool Hangin
     public IBlock WithHanging(bool hanging) => this with { Hanging = hanging };
 
     public IBlock WithWaterlogged(bool waterlogged) => this with { Waterlogged = waterlogged };
+
+    public IBlock WithStage(int stage) => this with { Stage = stage };
 
 
     public uint StateId {

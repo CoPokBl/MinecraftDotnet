@@ -12,6 +12,14 @@ namespace Minecraft.Schemas;
 /// that calls the accurate function disagrees with the client near every boundary.
 /// </summary>
 public static class Mth {
+    /// <summary>
+    /// <c>Mth.RAD_TO_DEG</c>, <c>180.0F / (float)Math.PI</c> folded in float. Vanilla writes a conversion
+    /// as <c>Mth.atan2(..) * Mth.RAD_TO_DEG</c>, which a decompiler prints back as
+    /// <c>* 180.0F / (float)Math.PI</c>: two operations in double, and a different last bit. The bytecode
+    /// multiplies by this, widened.
+    /// </summary>
+    public const float RadToDeg = 57.295776f;
+
     /// <summary>Entries per radian: <c>65536 / (2 * pi)</c>, as vanilla's own constant.</summary>
     private const double SinScale = 10430.378350470453;
 

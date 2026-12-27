@@ -46,6 +46,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ClientLib.Testing", "Client
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GraphicalClient.Testing", "GraphicalClient.Testing\GraphicalClient.Testing.csproj", "{AE9FFCE9-799C-46E9-B31C-FC187AD1A28A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SurvivalServer", "SurvivalServer\SurvivalServer.csproj", "{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -272,6 +274,18 @@ Global
 		{AE9FFCE9-799C-46E9-B31C-FC187AD1A28A}.Release|x64.Build.0 = Release|Any CPU
 		{AE9FFCE9-799C-46E9-B31C-FC187AD1A28A}.Release|x86.ActiveCfg = Release|Any CPU
 		{AE9FFCE9-799C-46E9-B31C-FC187AD1A28A}.Release|x86.Build.0 = Release|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Debug|x64.Build.0 = Debug|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Debug|x86.Build.0 = Debug|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Release|x64.ActiveCfg = Release|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Release|x64.Build.0 = Release|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Release|x86.ActiveCfg = Release|Any CPU
+		{D42D7218-0BCA-4CB1-9F39-1DC44CA583CC}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -8,14 +8,14 @@ public record FoodComponent() : IDataComponent<FoodComponent.Info> {
     public override Identifier Identifier => "minecraft:food";
 
     /// <summary>
-    /// The key is <c>saturation</c> where the field is the modifier it is multiplied by, which is
-    /// vanilla's naming. Both it and the nutrition are required.
+    /// <c>saturation</c> is the amount eating restores, not the modifier <c>FoodProperties.Builder</c>
+    /// multiplies into it: an apple's is 2.4, not 0.3. Both it and the nutrition are required.
     /// </summary>
     public override NbtCodec<Info>? Codec => Persistent;
     private static readonly NbtCodec<Info> Persistent = new(
         (val, _) => new CompoundBuilder()
             .Int("nutrition", val.Nutrition)
-            .Float("saturation", val.SaturationModifier)
+            .Float("saturation", val.Saturation)
             .Bool("can_always_eat", val.CanAlwaysEat, false)
             .Build(),
         (tag, _) => {
@@ -30,21 +30,21 @@ public record FoodComponent() : IDataComponent<FoodComponent.Info> {
     
     public override DataWriter WriteData(Info val, DataWriter writer, MinecraftRegistry registry) {
         writer.WriteVarInt(val.Nutrition);
-        writer.WriteFloat(val.SaturationModifier);
+        writer.WriteFloat(val.Saturation);
         writer.WriteBoolean(val.CanAlwaysEat);
         return writer;
     }
 
     public override Info ReadData(DataReader reader, MinecraftRegistry registry) {
         int nutrition = reader.ReadVarInt();
-        float saturationModifier = reader.ReadFloat();
+        float saturation = reader.ReadFloat();
         bool canAlwaysEat = reader.ReadBoolean();
-        return new Info(nutrition, saturationModifier, canAlwaysEat);
+        return new Info(nutrition, saturation, canAlwaysEat);
     }
 
     public override bool ValuesEqual(Info val1, Info val2) {
         return val1 == val2;
     }
 
-    public record Info(int Nutrition, float SaturationModifier, bool CanAlwaysEat);
+    public record Info(int Nutrition, float Saturation, bool CanAlwaysEat);
 }

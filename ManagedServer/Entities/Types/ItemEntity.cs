@@ -1,3 +1,7 @@
+using ManagedServer.Damage;
+using ManagedServer.Explosions;
+using ManagedServer.Items;
+using ManagedServer.Worlds;
 using Minecraft.Data.Generated;
 using Minecraft.Schemas.Entities.Meta.Types;
 using Minecraft.Schemas.Items;
@@ -13,7 +17,7 @@ namespace ManagedServer.Entities.Types;
 /// <c>FallDistance</c> and <c>Effects</c>: the state is core so a stack is always describable, and
 /// what it means is a feature.
 /// </summary>
-public class ItemEntity : Entity {
+public class ItemEntity : Entity, IExplosionTarget {
     /// <summary><c>ItemEntity.LIFETIME</c>: five minutes.</summary>
     public const int Lifetime = 6000;
 
@@ -27,6 +31,34 @@ public class ItemEntity : Entity {
     public const int DefaultPickupDelay = 10;
 
     public ItemEntity(ItemStack? item = null) : base(EntityType.Item, new ItemMeta(item)) { }
+
+    /// <summary><c>ItemEntity.health</c>, which a hit is taken off truncated to a whole number.</summary>
+    public int Health { get; set; } = 5;
+
+    /// <summary><c>ItemEntity.ignoreExplosion</c>: only an explosion that affects blocklike entities reaches it.</summary>
+    bool IExplosionTarget.IgnoreExplosion(Explosion explosion) => !explosion.ShouldAffectBlocklikeEntities;
+
+    /// <summary>
+    /// <c>ItemEntity.hurtServer</c>, without the invulnerability half of <c>isInvulnerableToBase</c>,
+    /// which nothing sets on an item here, and without <c>onDestroyed</c>, so a bundle or a shulker box
+    /// is lost with its contents rather than spilling them.
+    /// </summary>
+    bool IExplosionTarget.HurtByExplosion(World world, DamageSource source, float amount) {
+        if (!world.Server.GameRules.MobGriefing && source.Attacker is Mob) {
+            return false;
+        }
+
+        if (Item is { } stack && !stack.CanBeHurtBy(source, world.Server.Registry)) {
+            return false;
+        }
+
+        Health = (int)(Health - amount);
+        if (Health <= 0) {
+            Despawn();
+        }
+
+        return true;
+    }
 
     /// <summary>The stack, which lives in the metadata because that is what the client is sent.</summary>
     public ItemStack? Item {

@@ -150,7 +150,7 @@ public class WalkNodeEvaluator : NodeEvaluator {
     /// Whether a position is somewhere a search can begin. Open air is refused even though it costs
     /// nothing, because starting in mid air means the fall handling above did not find ground.
     /// </summary>
-    protected bool CanStartAt(int x, int y, int z) {
+    protected virtual bool CanStartAt(int x, int y, int z) {
         PathType type = GetCachedPathType(x, y, z);
         return type != PathType.Open && Mob.GetPathfindingMalus(type) >= 0.0f;
     }
@@ -550,7 +550,7 @@ public class WalkNodeEvaluator : NodeEvaluator {
 
     #region classification
 
-    protected PathType GetCachedPathType(int x, int y, int z) {
+    protected virtual PathType GetCachedPathType(int x, int y, int z) {
         long key = ((long)x & 0x3FFFFFF) << 38 | ((long)z & 0x3FFFFFF) << 12 | ((long)y & 0xFFF);
 
         if (_pathTypesByPos.TryGetValue(key, out PathType cached)) {

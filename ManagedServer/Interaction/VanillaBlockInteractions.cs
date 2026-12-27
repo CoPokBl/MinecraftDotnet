@@ -44,16 +44,17 @@ namespace ManagedServer.Interaction;
 /// <c>SmithingTableInteractionRule</c>, registered by <c>CraftingFeature</c>. They are not in this
 /// list for the reason the seven above are not transcribed at all: a grid that opens without recipes
 /// behind it is a window that does nothing, so the rule ships with the recipes rather than with the
-/// block behaviour.</item>
-/// <item><b>Needs redstone or a block tick scheduler</b>: <c>RepeaterBlock</c> and
+/// block behaviour. <c>TntBlock</c> is <c>TntInteractionRule</c>, registered by <c>TntFeature</c> with the
+/// rest of what lights TNT.</item>
+/// <item><b>Needs redstone or a tick rule nothing registers yet</b>: <c>RepeaterBlock</c> and
 /// <c>ComparatorBlock</c> (both cycle a state and then schedule the tick that is the actual
 /// behaviour; their <c>delay</c> and <c>mode</c> properties also have no generated interface yet),
 /// <c>DaylightDetectorBlock</c>, <c>RedstoneWireBlock</c>, <c>RedStoneOreBlock</c>.</item>
 /// <item><b>Needs a loot table outside <c>blocks/</c></b>: <c>SweetBerryBushBlock</c>,
-/// <c>PumpkinBlock</c>, <c>CaveVinesBlock</c> and <c>CaveVinesPlantBlock</c> all harvest through
-/// <c>dropFromBlockInteractLootTable</c> against <c>BuiltInLootTables.HARVEST_SWEET_BERRY_BUSH</c> or
-/// <c>CARVE_PUMPKIN</c>. <c>DatapackBlockLoot</c> only reads <c>loot_table/blocks/</c>, so those
-/// tables are never loaded. The rules are a small loader change away rather than a subsystem away.</item>
+/// <c>CaveVinesBlock</c> and <c>CaveVinesPlantBlock</c> harvest through
+/// <c>dropFromBlockInteractLootTable</c>, so their rules are <c>BerryPickingFeature</c>'s, which is
+/// handed the pack to read the <c>harvest/</c> tables from. <c>PumpkinBlock</c> carves through
+/// <c>CARVE_PUMPKIN</c> the same way and is not transcribed.</item>
 /// <item><b>Needs the <c>compostable</c> component's providers</b>: <c>ComposterBlock</c>, whose
 /// chance is a <c>context_int_provider</c> dispatcher that the loot providers do not port.</item>
 /// <item><b>Needs another table that is a constructor argument or bootstrap data</b>:
@@ -61,7 +62,7 @@ namespace ManagedServer.Interaction;
 /// plant), <c>NoteBlock</c> (instrument resolution), <c>AbstractCauldronBlock</c> (the item to fluid
 /// interaction matrix).</item>
 /// <item><b>Needs another missing subsystem</b>, one each: <c>AbstractBedBlock</c> (sleeping),
-/// <c>FenceBlock</c> (leads), <c>TntBlock</c> (a primed TNT entity), <c>CakeBlock</c> and
+/// <c>FenceBlock</c> (leads), <c>CakeBlock</c> and
 /// <c>CandleCakeBlock</c> (eating, through <c>CakeBlock.eat</c>), <c>RespawnAnchorBlock</c> (spawn
 /// points), <c>LightBlock</c> (a creative only screen).</item>
 /// </list>

@@ -24,6 +24,9 @@ public static class DamageTypeTags {
     /// <summary>Ignores protection enchantments but not resistance.</summary>
     public static readonly Identifier BypassesEnchantments = "minecraft:bypasses_enchantments";
 
+    /// <summary>Explosions and fireworks, which an end crystal is destroyed by without exploding again.</summary>
+    public static readonly Identifier IsExplosion = "minecraft:is_explosion";
+
     /// <summary>Burning damage, which fire resistance stops outright.</summary>
     public static readonly Identifier IsFire = "minecraft:is_fire";
 
@@ -44,4 +47,10 @@ public static class DamageTypeTags {
     /// weapon back, since there was no swing to interrupt.
     /// </summary>
     public static readonly Identifier IsProjectile = "minecraft:is_projectile";
+
+    /// <summary>What makes an animal with <c>PanicGoal</c> bolt.</summary>
+    public static readonly Identifier PanicCauses = "minecraft:panic_causes";
+
+    /// <summary>What a wolf panics at: fire, lava and the like, not being hit.</summary>
+    public static readonly Identifier PanicEnvironmentalCauses = "minecraft:panic_environmental_causes";
 }

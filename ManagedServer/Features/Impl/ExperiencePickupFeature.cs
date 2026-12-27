@@ -62,7 +62,7 @@ public class ExperiencePickupFeature : ScopedFeature {
             }
 
             if (orb.Position.DistanceSquaredTo(target.Position) <= PickupRange * PickupRange) {
-                Absorb(orb, target, value);
+                Absorb(world, orb, target, value);
                 continue;
             }
 
@@ -91,11 +91,10 @@ public class ExperiencePickupFeature : ScopedFeature {
     }
 
     /// <summary>
-    /// <c>playerTouch</c>. Mending is not applied: repairing an item first needs the
-    /// <c>repair_with_xp</c> enchantment effect, and only two effect kinds are parsed at registry load,
-    /// so the whole amount goes to the player.
+    /// <c>playerTouch</c>. What <see cref="PlayerPickupExperienceEvent"/> leaves of the orb goes to the
+    /// player, which is the whole of it unless something like <see cref="MendingFeature"/> spends it first.
     /// </summary>
-    private static void Absorb(Entity orb, Player target, int value) {
+    private static void Absorb(World world, Entity orb, Player target, int value) {
         target.SendToSelfAndViewers(new ClientBoundPickupItemPacket {
             CollectedEntityId = orb.NetId,
             CollectorEntityId = target.NetId,
@@ -103,7 +102,18 @@ public class ExperiencePickupFeature : ScopedFeature {
         });
         target.PlaySound(SoundType.ExperienceOrbPickup, orb);
 
-        target.GiveExperiencePoints(value);
+        PlayerPickupExperienceEvent pickup = new() {
+            World = world,
+            Player = target,
+            Orb = orb,
+            Amount = value
+        };
+        world.Events.CallEvent(pickup);
+
+        if (pickup.Amount > 0) {
+            target.GiveExperiencePoints(pickup.Amount);
+        }
+
         orb.Despawn();
     }
 

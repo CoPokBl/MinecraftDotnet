@@ -55,9 +55,14 @@ public class EntityEffects(LivingEntity entity) {
     /// Adds an effect, or merges it into one the entity already has the way
     /// <c>MobEffectInstance.update</c> does: a stronger effect replaces a weaker one outright, an
     /// equally strong one only extends the duration, and a weaker one is ignored entirely. Returns
-    /// whether anything changed.
+    /// whether anything changed. An effect the entity's <see cref="LivingEntity.CanBeAffected"/> refuses
+    /// is refused here, as <c>addEffect</c> does first.
     /// </summary>
     public bool Add(PotionEffect effect) {
+        if (!entity.CanBeAffected(effect)) {
+            return false;
+        }
+
         lock (_effects) {
             if (_effects.TryGetValue(effect.Type.Identifier, out PotionEffect? existing)
                 && !Improves(effect, existing)) {

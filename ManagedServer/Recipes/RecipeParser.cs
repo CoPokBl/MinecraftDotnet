@@ -44,7 +44,8 @@ public static class RecipeParser {
     public static readonly IReadOnlySet<string> CraftingTypes = new HashSet<string> {
         "minecraft:crafting_shaped",
         "minecraft:crafting_shapeless",
-        "minecraft:crafting_transmute"
+        "minecraft:crafting_transmute",
+        "minecraft:crafting_special_repairitem"
     };
 
     /// <summary>
@@ -94,6 +95,11 @@ public static class RecipeParser {
                         min, max,
                         TransmuteResultOf(root, id, registry),
                         Bool(root, "add_material_count_to_result"));
+                }
+
+                case "minecraft:crafting_special_repairitem": {
+                    Consumed(root, id, "type");
+                    return new RepairItemRecipe(id, registry);
                 }
 
                 default:
@@ -200,7 +206,7 @@ public static class RecipeParser {
     // ------------------------------------------------------------------ ingredients and results
 
     /// <summary>An item name, a <c>#tag</c> name, or a list of item names.</summary>
-    private static Ingredient ParseIngredient(JsonElement ingredient, Identifier id,
+    internal static Ingredient ParseIngredient(JsonElement ingredient, Identifier id,
         MinecraftRegistry registry) {
 
         if (ingredient.ValueKind == JsonValueKind.Array) {
@@ -223,7 +229,7 @@ public static class RecipeParser {
     /// The result stack. A component with no persistent form declines the whole recipe rather than
     /// producing a stack missing it.
     /// </summary>
-    private static ItemStack Result(JsonElement recipe, Identifier id, MinecraftRegistry registry) {
+    internal static ItemStack Result(JsonElement recipe, Identifier id, MinecraftRegistry registry) {
         if (!recipe.TryGetProperty("result", out JsonElement result)) {
             throw new InvalidOperationException($"{id}: recipe with no result.");
         }

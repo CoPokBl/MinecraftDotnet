@@ -22,7 +22,7 @@ namespace ManagedServer.Physics;
 /// frame delta on purpose: a server running long ticks falls behind rather than moving further, which
 /// is what the client assumes.
 /// </summary>
-public static class EntityPhysics {
+public static partial class EntityPhysics {
     /// <summary>Vanilla's shape lookup slack (<c>Shapes.collide</c>, <c>BlockCollisions</c>).</summary>
     private const double Epsilon = 1.0E-7;
 
@@ -62,11 +62,23 @@ public static class EntityPhysics {
             return;
         }
 
+        // Its movement is part of its own tick.
+        if (entity is PrimedTnt) {
+            return;
+        }
+
         // Vanilla's setOldPosAndRot, which ServerLevel.tickNonPassenger runs before anything else.
         // The body rotation control is what reads it, to tell walking from standing still.
         entity.LastTickPosition = entity.Position;
 
         if (entity is LivingEntity living) {
+            if (living is IPreLivingTick pre) {
+                pre.PreLivingTick(world);
+                if (living.World != world) {
+                    return;
+                }
+            }
+
             AiStep(world, living);
         }
         else {
@@ -77,6 +89,10 @@ public static class EntityPhysics {
         // it, because the body follows how far the mob actually got rather than where it aimed.
         if (entity is Mob headTurner) {
             headTurner.TickHeadTurn();
+        }
+
+        if (entity is LivingEntity tail) {
+            tail.TickTail(world);
         }
 
         // Whatever turned the entity this tick wrote Yaw, Pitch or HeadYaw and sent nothing. The move
@@ -120,7 +136,7 @@ public static class EntityPhysics {
     /// vanilla does. An entity nothing writes those on leaves them at zero, which contributes nothing
     /// and leaves it moving on whatever velocity something else gave it.
     /// </summary>
-    private static void TickLiving(World world, LivingEntity entity) {
+    public static void TravelInAir(World world, LivingEntity entity, Vec3<double> input) {
         // Every friction term here is a float in vanilla, and they are multiplied together before
         // they widen, so keeping them doubles would drift from what the client works out.
         float frictionModifier = (float)entity.GetAttributeValue(Attribute.FrictionModifier);
@@ -129,12 +145,18 @@ public static class EntityPhysics {
             : 1.0f;
 
         // Vanilla's handleRelativeFrictionAndCalculateMovement: accelerate from the input, then move.
-        MoveRelative(entity, FrictionInfluencedSpeed(entity, blockFriction),
-            new Vec3<double>(entity.Xxa, entity.Yya, entity.Zza));
+        MoveRelative(entity, FrictionInfluencedSpeed(entity, blockFriction), input);
+        entity.Velocity = HandleOnClimbable(world, entity, entity.Velocity);
 
         Move(world, entity, entity.Velocity);
 
+        // The climb is asked again after the move, so a spider that has just met a wall goes up on this
+        // tick. The powder snow half of the same condition is not modelled.
         Vec3<double> velocity = entity.Velocity;
+        if ((entity.HorizontalCollision || entity.Jumping) && entity.OnClimbable(world)) {
+            velocity = velocity.WithY(0.2);
+        }
+
         double y = velocity.Y - Gravity(entity);
 
         float airDragModifier = (float)entity.GetAttributeValue(Attribute.AirDragModifier);
@@ -145,10 +167,25 @@ public static class EntityPhysics {
         entity.Velocity = new Vec3<double>(velocity.X * horizontal, y * vertical, velocity.Z * horizontal);
     }
 
+    /// <summary>
+    /// <c>LivingEntity.handleOnClimbable</c>: on something climbable the fall is forgotten and the
+    /// velocity held to 0.15 a tick sideways and downwards, the float literal widened. The hold against
+    /// sliding down is a player's, and a player is not simulated here.
+    /// </summary>
+    private static Vec3<double> HandleOnClimbable(World world, LivingEntity entity, Vec3<double> delta) {
+        if (!entity.OnClimbable(world)) {
+            return delta;
+        }
+
+        entity.FallDistance = 0.0;
+        const double max = 0.15f;
+        return new Vec3<double>(Math.Clamp(delta.X, -max, max), Math.Max(delta.Y, -max), Math.Clamp(delta.Z, -max, max));
+    }
+
     #region movement_input
 
     /// <summary>
-    /// <c>LivingEntity.aiStep</c>, the tick a living entity runs around <see cref="TickLiving"/>.
+    /// <c>LivingEntity.aiStep</c>, the tick a living entity runs around <c>travel</c>.
     /// It is where the movement input is trimmed, where a jump is spent, and where vanilla calls
     /// <c>serverAiStep</c>, so anything driving a mob has to go through here rather than calling
     /// <see cref="Tick"/> directly.
@@ -157,6 +194,8 @@ public static class EntityPhysics {
     /// every living entity: the input damping and the tiny velocity clamp apply either way.
     /// </summary>
     private static void AiStep(World world, LivingEntity entity) {
+        entity.AiStepHead(world);
+
         if (entity.NoJumpDelay > 0) {
             entity.NoJumpDelay--;
         }
@@ -175,24 +214,20 @@ public static class EntityPhysics {
         }
 
         // The AI system's only call site, at vanilla's position. Everything a goal decides is written
-        // into Xxa/Zza/Speed/Yaw here and spent by TickLiving below, on this same tick.
+        // into Xxa/Zza/Speed/Yaw here and spent by the travel below, on this same tick.
         if (entity is Mob { NoAi: false } mob) {
             mob.ServerAiStep(world);
         }
 
-        if (entity.Jumping) {
-            // Vanilla checks for a fluid jump first. Neither swimming nor lava jumping is modelled
-            // here yet, so this is the ground branch alone; see ManagedServer/Fluids for what exists.
-            if (entity.OnGround && entity.NoJumpDelay == 0) {
-                entity.JumpFromGround(BlockJumpFactor(world, entity));
-                entity.NoJumpDelay = 10;
-            }
+        if (entity.Jumping && entity.IsAffectedByFluids) {
+            Jump(world, entity);
         }
         else {
             entity.NoJumpDelay = 0;
         }
 
-        TickLiving(world, entity);
+        entity.Travel(world, new Vec3<double>(entity.Xxa, entity.Yya, entity.Zza));
+        entity.AiStepTail(world);
     }
 
     /// <summary>
@@ -690,7 +725,7 @@ public static class EntityPhysics {
     /// shape leaves its own cube, fences and walls, collide from out there. The two-sided shell it
     /// keeps for moving pistons is skipped: ManagedServer has no piston simulation to feed it.
     /// </summary>
-    private static void CollectColliders(World world, Box query, List<Box> into) {
+    internal static void CollectColliders(World world, Box query, List<Box> into) {
         into.Clear();
 
         MinecraftRegistry registry = world.Server.Registry;
@@ -879,6 +914,11 @@ public static class EntityPhysics {
     /// </summary>
     private static BlockPhysicsData.Entry BlockLandedOn(World world, Entity entity) {
         return OnPos(world, entity, LegacyOnPosOffset).Data;
+    }
+
+    /// <summary><c>Entity.getOnPosLegacy</c>, for a tick that reads the block itself.</summary>
+    public static Vec3<int> OnPosLegacy(World world, Entity entity) {
+        return OnPos(world, entity, LegacyOnPosOffset).Pos;
     }
 
     /// <summary>

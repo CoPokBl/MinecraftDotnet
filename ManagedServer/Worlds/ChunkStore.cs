@@ -75,6 +75,18 @@ internal sealed class ChunkStore {
         /// </summary>
         public long SavedVersion = -1;
 
+        /// <summary>Whether no store had the chunk, so the provider made it.</summary>
+        public bool Generated;
+
+        /// <summary>
+        /// Bumped by anything that can change the light over this chunk, which a block write keeping
+        /// the light the same does not. What <see cref="Light"/> was read at.
+        /// </summary>
+        public long LightVersion;
+
+        public LightData? Light;
+        public long LightReadVersion = -1;
+
         public ChunkData? Snapshot;
         public long SnapshotVersion = -1;
 
@@ -110,6 +122,12 @@ internal sealed class ChunkStore {
     /// with nothing subscribed, and never raised for a light change in a neighbour.
     /// </summary>
     public event Action<Vec2<int>>? ChunkChanged;
+
+    /// <summary>
+    /// Raised right after <see cref="ChunkLoaded"/> for a chunk no store had, which is the once in a
+    /// world's life a chunk is new. What vanilla does at a chunk's spawn status hangs off this.
+    /// </summary>
+    public event Action<Vec2<int>>? ChunkGenerated;
 
     public ChunkStore(ITerrainProvider provider, ILightingProvider lighting, MinecraftRegistry registry,
         int worldHeight, int minY, bool hasSkyLight, Action<Exception?> onError,
@@ -208,6 +226,14 @@ internal sealed class ChunkStore {
             } catch (Exception e) {
                 _onError(e);
             }
+
+            if (entry.Generated) {
+                try {
+                    ChunkGenerated?.Invoke(entry.Position);
+                } catch (Exception e) {
+                    _onError(e);
+                }
+            }
         });
     }
 
@@ -219,6 +245,7 @@ internal sealed class ChunkStore {
         // generated chunk is picked up by the next pass over changed chunks without asking.
         bool stored = _provider is ITerrainStore store ? store.TryGetChunk(ref data) : Generate(ref data);
         entry.SavedVersion = stored ? 0 : -1;
+        entry.Generated = !stored;
 
         if (data == null!) {
             throw new InvalidOperationException($"Terrain provider returned null for chunk {pos}.");
@@ -257,7 +284,12 @@ internal sealed class ChunkStore {
     /// would not be visible to the <c>GetBlock</c> after it. Use <c>SetBlocksAsync</c>, or load the
     /// chunk first, for a write that might land outside what is loaded.
     /// </summary>
-    public void Write(Vec2<int> pos, Action<ChunkData> mutate) {
+    /// <param name="lightChanges">
+    /// False when the write cannot move any light: every block it changes keeps its light class and its
+    /// emission, which are all the lighting provider reads of a state. The chunk's packet is still
+    /// rebuilt, and its light and its neighbours' are kept.
+    /// </param>
+    public void Write(Vec2<int> pos, Action<ChunkData> mutate, bool lightChanges = true) {
         ChunkEntry entry = Entry(pos);
         ChunkData data = entry.Load.GetAwaiter().GetResult();
 
@@ -266,7 +298,11 @@ internal sealed class ChunkStore {
             Interlocked.Increment(ref entry.ContentVersion);
         }
 
-        InvalidateLightAround(pos);
+        if (lightChanges) {
+            InvalidateLightAround(pos);
+        } else {
+            Interlocked.Increment(ref entry.Version);
+        }
 
         try {
             ChunkChanged?.Invoke(pos);
@@ -340,6 +376,7 @@ internal sealed class ChunkStore {
         for (int dz = -1; dz <= 1; dz++) {
             for (int dx = -1; dx <= 1; dx++) {
                 if (_entries.TryGetValue(pos + new Vec2<int>(dx, dz), out ChunkEntry? entry)) {
+                    Interlocked.Increment(ref entry.LightVersion);
                     Interlocked.Increment(ref entry.Version);
                 }
             }
@@ -395,6 +432,29 @@ internal sealed class ChunkStore {
             }
 
             return fresh;
+        }
+    }
+
+    /// <summary>
+    /// The chunk's light as of now, from the same provider and the same snapshots the send path lights it
+    /// from, so it is cached and invalidated with them. Null when the chunk is not loaded.
+    /// </summary>
+    public LightData? LightOf(Vec2<int> pos) {
+        if (!_entries.TryGetValue(pos, out ChunkEntry? entry) || !entry.Load.IsCompletedSuccessfully) {
+            return null;
+        }
+
+        long lightVersion = Interlocked.Read(ref entry.LightVersion);
+        if (entry.Light is { } known && Interlocked.Read(ref entry.LightReadVersion) == lightVersion) {
+            return known;
+        }
+
+        lock (entry.Build) {
+            ChunkData snapshot = SnapshotOf(entry, out _, out _);
+            LightData light = _lighting.GetLighting(pos, snapshot, SnapshotLookup, _registry, _hasSkyLight);
+            entry.Light = light;
+            Interlocked.Exchange(ref entry.LightReadVersion, lightVersion);
+            return light;
         }
     }
 

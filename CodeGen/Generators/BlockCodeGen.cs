@@ -330,6 +330,8 @@ public static class Block {
                 case "instrument" when type == "NoteBlockInstrument": Setter(prop, "IInstrumented", "WithInstrument", "instrument"); break;
                 case "age" when prop.Type == PropertyType.Integer: Setter(prop, "IAged", "WithAge", "age"); break;
                 case "distance" when prop.Type == PropertyType.Integer: Setter(prop, "IDistanced", "WithDistance", "distance"); break;
+                case "stage" when prop.Type == PropertyType.Integer: Setter(prop, "IStaged", "WithStage", "stage"); break;
+                case "moisture" when prop.Type == PropertyType.Integer: Setter(prop, "IMoist", "WithMoisture", "moisture"); break;
             }
 
             // The six counting properties that stack in place. Grouped into one interface because the
